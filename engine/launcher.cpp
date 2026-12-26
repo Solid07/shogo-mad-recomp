@@ -747,7 +747,8 @@ int runLauncher(const std::string &exe)
         std::string credit = std::string(kCreators) + "  v" + SHOGO_RECOMP_VERSION;
         text(renderer, kPanelX, kH - 70, credit, 1, kDim);
         text(renderer, kPanelX, kH - 56, kContact, 1, kDim);
-        text(renderer, kPanelX, kH - 30, "Arrows select  Enter choose  Esc quit", 1, kDim);
+        text(renderer, kPanelX, kH - 42, "Additional development by @Solid07 (GitHub)", 1, kText);
+        text(renderer, kPanelX, kH - 18, "Arrows select  Enter choose  Esc quit", 1, kDim);
         if (!shotFile.empty() && (SDL_GetTicks() - started) / 1000.0 >= shotAt) {
             if (SDL_Surface *shot = SDL_RenderReadPixels(renderer, nullptr)) {
                 SDL_SaveBMP(shot, shotFile.c_str());

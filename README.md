@@ -87,9 +87,23 @@ Graphics options are in the game under **Options > Display**:
 | **Resolution: Original** | A small window at the game's original resolution, for the classic look |
 | **Resolution: Enhanced / Enhanced 2x** | A bigger window (about half or most of your screen), drawn at full sharpness |
 | **Resolution: Native** | Full screen at your display's full resolution |
+| **Resolution: Triple monitor** | One Metal window across three matching displays |
+| **Triple FOV** | Total horizontal field of view from 145° to 200° in 5° steps. Defaults to 170°. |
 | **Intro movies** | Play or skip the Monolith logo and intro on startup |
 
 Changes apply immediately.
+
+For **Triple monitor**, align three displays of the same size and scaling in one horizontal row
+in System Settings > Displays. In Desktop & Dock > Mission Control, turn off
+**Displays have separate Spaces**. If you changed that option, log out and back in.
+In Shogo, move right from **Native** to **Triple monitor**, then down to **Triple FOV**.
+Use Left and Right to adjust the side views. The centre view, aiming point, weapon,
+menus and HUD stay fixed. The game remembers the setting when you quit normally.
+
+Start at 170° for side monitors angled inward by 20°. Try 145° for three flat
+displays. Higher values show more peripheral scenery and can make lines appear
+to bend at the bezels if the monitors are angled less than the view assumes.
+Select **Native** to return to a single display.
 
 ## Controls
 

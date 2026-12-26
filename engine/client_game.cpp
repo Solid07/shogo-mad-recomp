@@ -910,6 +910,10 @@ Camera cameraFor(const EngineObject *cam)
     Camera c;
     c.pos = {cam->pos.x, cam->pos.y, cam->pos.z};
     c.fovX = cam->fovX;
+    c.surround = g_surround;
+    if (c.surround) {
+        if (const auto *fov = G().vars.find("TripleFOV")) c.tripleFovDegrees = tripleFov(fov->number);
+    }
     if (!cam->camFullscreen) c.rect = DRect{cam->camRect[0], cam->camRect[1], cam->camRect[2], cam->camRect[3]};
     DVector u, r, f;
     quatVectors(cam->rot, &u, &r, &f);

@@ -12,6 +12,7 @@
 #include "engine/launcher.h"
 #include "engine/render_gpu.h"
 #include "engine/sound.h"
+#include "engine/triple_display.h"
 
 #include <SDL3/SDL.h>
 
@@ -245,11 +246,12 @@ int main(int argc, char **argv)
     // Graphics settings: console variables, set from the game's display menu
     // (or autoexec.cfg, or "+name value" on the command line) and applied
     // between frames whenever they change:
-    //   DisplayMode 0..3                0 Original: an 800-wide window, 3D at the
+    //   DisplayMode 0..4                0 Original: an 800-wide window, 3D at the
     //                                   game's resolution; 1 Enhanced and 2
     //                                   Enhanced 2x: windows 55% and 85% of the
     //                                   display; 3 Native: full screen. 1-3 draw
     //                                   3D at the window's pixel size.
+    //                                   4 Triple monitor (TripleFOV controls side coverage).
     //   TextureFilter 1 | 0             smooth (mipmapped) or sharp textures
     //   MSAA 4                          samples per pixel: 1, 2, 4 or 8
     //   RenderBackend "metal" | "software"  for tests: Metal puts the screen on
@@ -273,17 +275,64 @@ int main(int argc, char **argv)
         g.metal = which != "software" && gpu.device();
         g.smoothTextures = number("TextureFilter", 1) != 0;
         g.msaa = int(number("MSAA", 4));
-        g.mode = std::clamp(int(number("DisplayMode", 2)), 0, 3);
+        g.mode = std::clamp(int(number("DisplayMode", 2)), 0, 4);
         return g;
     };
-    auto applyWindow = [&](int mode) {
+    auto startTriple = [&]() -> const char* {
+        int count = 0;
+        SDL_DisplayID *ids = SDL_GetDisplays(&count);
+        std::array<shogo::DisplayBounds, 3> screens{};
+        bool ok = ids && count == 3;
+        for (int i = 0; ok && i < 3; ++i) {
+            SDL_Rect b{};
+            ok = SDL_GetDisplayBounds(ids[i], &b);
+            screens[i] = {b.x, b.y, b.w, b.h};
+        }
+        SDL_free(ids);
+        const auto span = shogo::tripleSpan(screens);
+        if (!ok || !span) return "Align three matching displays side by side in System Settings > Displays.";
+        if (shogo::separateSpaces())
+            return "Turn off Displays have separate Spaces in System Settings > Desktop & Dock > Mission Control, then log out and back in.";
+        SDL_SetWindowFullscreen(window, false);
+        SDL_SyncWindow(window);
+        shogo::spanPresentation(true);
+        SDL_SetWindowBordered(window, false);
+        SDL_ShowWindow(window);
+        SDL_SetWindowSize(window, span->w, span->h);
+        SDL_SetWindowPosition(window, span->x, span->y);
+        SDL_SyncWindow(window);
+        int x, y, w, h, pw, ph;
+        if (!SDL_GetWindowPosition(window, &x, &y) || !SDL_GetWindowSize(window, &w, &h) ||
+            x != span->x || y != span->y || w != span->w || h != span->h ||
+            !SDL_GetWindowSizeInPixels(window, &pw, &ph) || pw > 16384 || pw <= 0 || ph <= 0)
+            return "The window could not span all three displays. Check their alignment and scaling.";
+        printf("Triple monitor: %d x %d pixels per camera\n", pw / 3, ph);
+        return nullptr;
+    };
+    auto applyWindow = [&](Graphics &g) {
+        if (g.mode == 4) {
+            const char *why = g.metal ? startTriple() : "Triple monitor needs the Metal renderer.";
+            if (!why) {
+                shogo::g_surround = true;
+                return;
+            }
+            shogo::spanPresentation(false);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Shogo — Triple monitor", why, window);
+            g.mode = 2;
+            host.session.vars.set("DisplayMode", "2");
+        }
+        shogo::g_surround = false;
+        shogo::spanPresentation(false);
+        const int mode = g.mode;
         if (mode == 3) {
+            SDL_SetWindowBordered(window, true);
             SDL_SetWindowFullscreen(window, true);
         } else {
             static const float kShare[] = {0, 0.55f, 0.85f};
             int w = mode == 0 ? gameW : int(lround(display.w * kShare[mode]));
             int h = mode == 0 ? gameH : int(lround(display.h * kShare[mode]));
             SDL_SetWindowFullscreen(window, false);
+            SDL_SetWindowBordered(window, true);
             SDL_SetWindowSize(window, w, h);
             SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         }
@@ -296,7 +345,7 @@ int main(int argc, char **argv)
         if (applied && *applied == g) return;
         bool rebuild = !applied || applied->metal != g.metal ||
                        (g.metal && (applied->smoothTextures != g.smoothTextures || applied->msaa != g.msaa));
-        if (!applied || applied->mode != g.mode) applyWindow(g.mode);
+        if (!applied || applied->mode != g.mode || (g.mode == 4 && !g.metal)) applyWindow(g);
         applied = g;
         if (!rebuild) return;
         host.session.renderer.setBackend(nullptr);  // the GPU backend goes before its screen
@@ -315,6 +364,11 @@ int main(int argc, char **argv)
         auto backend = gpuScreen ? shogo::makeGpuBackend(gpu.device(), gpuScreen.get(), settings) : nullptr;
         if (!backend) {
             gpuScreen.reset();
+            if (g.mode == 4) {
+                g.metal = false;
+                applyWindow(g);
+                applied = g;
+            }
             fprintf(stderr, "Metal renderer unavailable; drawing in software\n");
             return;
         }
@@ -340,6 +394,9 @@ int main(int argc, char **argv)
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
+            case SDL_EVENT_DISPLAY_REMOVED:
+                if (shogo::g_surround) host.session.vars.set("DisplayMode", "2");
+                break;
             case SDL_EVENT_QUIT: running = false; break;
             case SDL_EVENT_KEY_DOWN:
                 if (int vk = vkFromSDL(e.key.key)) host.keyDown(vk, e.key.repeat ? 2 : 1);
@@ -389,6 +446,7 @@ int main(int argc, char **argv)
             if (applied && applied->mode != 0) {
                 int pw = 0, ph = 0;
                 SDL_GetWindowSizeInPixels(window, &pw, &ph);
+                if (shogo::g_surround) pw /= 3;
                 scale = std::min(float(pw) / float(host.client.screen->width),
                                  float(ph) / float(host.client.screen->height));
             }
@@ -418,6 +476,7 @@ int main(int argc, char **argv)
     host.session.renderer.setBackend(nullptr);  // GPU objects go before their device
     host.client.screenTarget = nullptr;
     gpuScreen.reset();
+    shogo::spanPresentation(false);
     gpu.shutdown();  // before the window goes
     SDL_DestroyWindow(window);
     SDL_Quit();

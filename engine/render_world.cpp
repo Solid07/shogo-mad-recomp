@@ -9,6 +9,46 @@
 
 namespace shogo {
 
+bool g_surround = false;
+
+Camera panelCamera(const Camera &cam, int panel)
+{
+    Camera c = cam;
+    c.panel = panel;
+    // Keep the original Triple 170 centre lens at every slider stop.
+    constexpr float degree = 3.14159265f / 180.0f;
+    static const float normal = std::tan((140.0f / 3.0f) * degree);
+    c.fovX = 2.0f * std::atan(normal * std::tan(cam.fovX * 0.5f));
+    if (!panel) return c;
+
+    // For a side panel of width 2t hinged at (t,1), its outer corner is
+    // (t + 2t cos(h), 1 - 2t sin(h)). Solve for h at the normal lens so
+    // zoom never moves the hinge. Preserve the exact old 145 and 170 views.
+    const int degrees = tripleFov(cam.tripleFovDegrees);
+    const float t = std::tan(c.fovX * 0.5f);
+    if (degrees == kTripleMin) {
+        c.shiftX = 2.0f * panel * t;
+        return c;
+    }
+    const float half = degrees * 0.5f * degree;
+    const float hinge = degrees == kTripleDefault ? 20.0f * degree
+        : half - std::acos((std::sin(half) - normal * std::cos(half)) / (2 * normal));
+    const float cs = std::cos(hinge), sn = std::sin(hinge);
+    const float distance = cs + t * sn;
+    c.fovX = 2.0f * std::atan(t / distance);
+    c.shiftX = panel * (t * cs - sn + t) / distance;
+
+    const ViewBasis b = viewBasis(cam);
+    const float turn = panel * sn;
+    c.hasBasis = true;
+    c.right = {cs * b.right.x - turn * b.forward.x, cs * b.right.y - turn * b.forward.y,
+               cs * b.right.z - turn * b.forward.z};
+    c.forward = {cs * b.forward.x + turn * b.right.x, cs * b.forward.y + turn * b.right.y,
+                 cs * b.forward.z + turn * b.right.z};
+    c.up = b.up;
+    return c;
+}
+
 namespace {
 Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -280,7 +320,10 @@ void WorldRenderer::load(const WorldData &world, const ResourceFS &fs)
 
 void WorldRenderer::renderDynamic(Surface &dst, const Camera &cam)
 {
-    m_backend->begin(dst, frame(cam));
+    // Object-only scenes (including menu effects) use the centre screen.
+    Camera centre = cam;
+    centre.surround = false;
+    m_backend->begin(dst, frame(centre));
     m_backend->draw(m_dynamic, {cam.pos});
     m_backend->draw(m_blended, {cam.pos});
     m_backend->draw(m_close, {cam.pos, false, 0.05f});
@@ -329,6 +372,18 @@ void WorldRenderer::render(Surface &dst, const Camera &cam)
     m_stats.drawnPolys = 0;
     m_stats.litPolys = 0;
     m_stats.lightmaps = 0;
+    // Draw the centre last, leaving the normal game surface ready for the HUD.
+    if (cam.surround) {
+        renderPanel(dst, cam, -1);
+        renderPanel(dst, cam, 1);
+    }
+    renderPanel(dst, cam, 0);
+    clearDynamic();
+}
+
+void WorldRenderer::renderPanel(Surface &dst, const Camera &source, int panel)
+{
+    const Camera cam = source.surround ? panelCamera(source, panel) : source;
     m_backend->begin(dst, frame(cam));
 
     if (m_hasSky && !m_sky.empty()) {
@@ -350,7 +405,8 @@ void WorldRenderer::render(Surface &dst, const Camera &cam)
     std::vector<const ModelPlacement *> placed(m_models.size(), nullptr);
     for (const ModelPlacement &p : m_placements)
         if (p.model > 0 && size_t(p.model) < m_models.size()) placed[size_t(p.model)] = &p;
-    recycle(m_moved);
+    const bool buildMoved = !cam.surround || cam.panel < 0;
+    if (buildMoved) recycle(m_moved);
     for (size_t i = 1; i < m_models.size(); ++i) {
         const ModelPlacement *p = placed[i];
         if (!p) {
@@ -369,6 +425,7 @@ void WorldRenderer::render(Surface &dst, const Camera &cam)
             m_backend->draw(m_models[i], still);
             continue;
         }
+        if (!buildMoved) continue;
         for (const DrawPoly &src : m_models[i]) {
             DrawPoly dp;
             dp.verts = takeVerts();
@@ -387,11 +444,11 @@ void WorldRenderer::render(Surface &dst, const Camera &cam)
     m_stats.dynamicPolys = m_dynamic.size() + m_blended.size() + m_close.size();
     m_backend->draw(m_dynamic, moving);
     m_backend->draw(m_blended, moving);
-    if (!m_close.empty()) {
+    if (!cam.panel && !m_close.empty()) {
         m_backend->clearDepth();
-        m_backend->draw(m_close, {cam.pos, false, 0.05f});  // view weapons sit a few units away
+        // Keep the weapon at its original size on the centre display.
+        m_backend->draw(m_close, {cam.pos, false, 0.05f, false, &source});
     }
-    clearDynamic();
 
     // Screen tint (damage flashes and the like) over the whole view.
     if (m_screenAdd[0] > 0 || m_screenAdd[1] > 0 || m_screenAdd[2] > 0) m_backend->screenAdd(m_screenAdd);

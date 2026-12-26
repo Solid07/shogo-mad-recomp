@@ -20,7 +20,8 @@ public:
     void present(const Surface &frame);
     // Records showing tex (w x h, letterboxed) into the window on cmd; the
     // caller submits cmd.
-    void showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, int w, int h);
+    void showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, int w, int h,
+                     SDL_GPUTexture *left = nullptr, SDL_GPUTexture *right = nullptr);
     const char *driver() const;
     SDL_GPUDevice *device() const { return m_device; }
     void shutdown();  // releases the window; safe to call twice

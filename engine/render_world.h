@@ -95,6 +95,8 @@ private:
     void addModel(const WorldBsp &bsp, std::vector<DrawPoly> &out, const ResourceFS &fs);
     RenderFrame frame(const Camera &cam);
     void clearDynamic();
+    // One panel's worth of passes: sky, world, models, dynamic.
+    void renderPanel(Surface &dst, const Camera &cam, int panel);
 
     std::unique_ptr<RenderBackend> m_backend;
     RenderResources m_res;

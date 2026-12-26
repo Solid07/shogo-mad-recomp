@@ -3,6 +3,8 @@
 #include "engine/collision.h"
 #include "engine/math3d.h"
 #include "engine/objects.h"
+#include "engine/model.h"
+#include "shogo_view_flash.h"
 #include "engine/render_world.h"
 #include "engine/rez_file.h"
 #include "engine/stub_support.h"
@@ -358,6 +360,57 @@ Vec3 rotated(const DRotation &q, const Vec3 &v)
     return {r.x, r.y, r.z};
 }
 
+// The first-person models have no muzzle sockets. Identify the tip in a
+// reference pose, then follow those same vertices through animation blends.
+bool placeViewFlash(EngineObject *flash, const Vec3 &eye, Vec3 &center, DVector &size)
+{
+    EngineObject *gun = nullptr;
+    for (EngineObject *o : objects().all()) {
+        if (o == flash->clientUserData && !o->removed && o->type == OT_MODEL &&
+            (o->flags & FLAG_VISIBLE) && (o->flags & FLAG_REALLYCLOSE)) {
+            gun = o;
+            break;
+        }
+    }
+    if (!gun) return false;
+    const ModelInfo *model = objectModel(gun);
+    if (!model) return false;
+    std::vector<Vec3> reference, posed;
+    poseModel(*model, model->find("Fire"), 0, nullptr, &reference, nullptr);
+    poseObject(gun, nullptr, &posed, nullptr);
+    if (posed.size() != reference.size()) return false;
+    auto barrel = [&](const Vec3 &v) {
+        return !(flash->clientFlags & kDualFlash) || v.x * flash->pos.x > 0;
+    };
+    float tip = -1e30f;
+    for (const Vec3 &v : reference)
+        if (barrel(v)) tip = std::max(tip, v.z);
+    Vec3 local{};
+    int count = 0;
+    for (size_t i = 0; i < reference.size(); ++i) {
+        if (barrel(reference[i]) && reference[i].z >= tip - 0.14f) {
+            local = local + posed[i];
+            ++count;
+        }
+    }
+    if (!count) return false;
+    DVector scale = gun->scale;
+    if (!scale.x && !scale.y && !scale.z) scale = DVector(1, 1, 1);
+    Vec3 origin{gun->pos.x, gun->pos.y, gun->pos.z};
+    center = origin + rotated(gun->rot, {local.x * scale.x / count, local.y * scale.y / count,
+                                         local.z * scale.z / count});
+
+    // Preserve the sprite's apparent size at its new depth.
+    Vec3 forward = rotated(gun->rot, {0, 0, 1});
+    float original = dot(origin - eye, forward) + flash->pos.z;
+    float depth = dot(center - eye, forward);
+    if (original > 0 && depth > 0) {
+        size.x *= depth / original;
+        size.y *= depth / original;
+    }
+    return true;
+}
+
 void drawSprite(WorldRenderer &r, const ResourceFS &fs, EngineObject *o, const Vec3 &eye, const Vec3 &right,
                 const Vec3 &up)
 {
@@ -373,6 +426,8 @@ void drawSprite(WorldRenderer &r, const ResourceFS &fs, EngineObject *o, const V
     DVector sc = o->scale;
     if (sc.x == 0 && sc.y == 0) sc = DVector(1, 1, 1);
     Vec3 c{o->pos.x, o->pos.y, o->pos.z};
+    const bool flash = (o->clientFlags & kViewFlash) != 0;
+    if (flash && !placeViewFlash(o, eye, c, sc)) return;
     Vec3 ax = right, ay = up;
     if (o->flags & FLAG_ROTATEABLESPRITE) {
         ax = rotated(o->rot, {1, 0, 0});
@@ -380,7 +435,7 @@ void drawSprite(WorldRenderer &r, const ResourceFS &fs, EngineObject *o, const V
     }
     ax = ax * (tw * sc.x * 0.5f);
     ay = ay * (th * sc.y * 0.5f);
-    if (o->flags & FLAG_SPRITEBIAS) {
+    if (!flash && (o->flags & FLAG_SPRITEBIAS)) {
         // Pull it toward the viewer so it doesn't cut into walls as much.
         Vec3 toEye = eye - c;
         float d = length(toEye);
@@ -395,10 +450,9 @@ void drawSprite(WorldRenderer &r, const ResourceFS &fs, EngineObject *o, const V
     // flash, flares, the spot light), drawn as black squares when opaque. The
     // unmasked ones (consoles, switches, signs) are solid panels.
     else if (masked && !s->transparent) blend = WorldRenderer::Alpha;
-    // Never in the "really close" (view weapon) pass: on sprites that flag bit is
-    // FLAG_SPRITEBIAS, handled above, and the close pass draws over the walls.
+    // FLAG_REALLYCLOSE aliases FLAG_SPRITEBIAS on sprites. Only tagged flashes follow the gun.
     quad(r, c, ax, ay, tex, tw, th, o->color[0], o->color[1], o->color[2], blend, alpha,
-         s->transparent || s->translucent, (o->flags & FLAG_SPRITE_NOZ) != 0, false);
+         s->transparent || s->translucent, (o->flags & FLAG_SPRITE_NOZ) != 0, flash);
 }
 
 void drawParticles(WorldRenderer &r, const ResourceFS &fs, EngineObject *o, const ParticleSystem &ps,
