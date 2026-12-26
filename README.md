@@ -6,6 +6,17 @@ full music and sound, and the original campaign from start to finish.
 
 You bring your own copy of the game (from GOG or Steam); this project gives it a new engine to run on.
 
+**New in this build: triple monitor mode, an FOV slider, and graphical fixes.** Play across
+three displays in one seamless Metal window, dial in the total horizontal field of view
+(145°–200°) to match your monitor layout, and enjoy corrected rendering glitches from the
+latest graphical fixes.
+
+![Triple monitor mode: one continuous wide view across three displays](docs/images/triple-1.webp)
+
+![Triple monitor mode with a wider field of view](docs/images/triple-2.webp)
+
+![The FOV slider at work: side views angled inward](docs/images/triple-3.webp)
+
 ![Shogo running natively on a Mac: first-person view down a corridor, with the health, armor and ammunition HUD](docs/images/gameplay.webp)
 
 ![The Shogo launcher: Play, Import from GOG, Import from Steam, Uninstall and Quit, beside the original box art](docs/images/launcher.webp)
