@@ -27,7 +27,7 @@ std::string lower(std::string s)
 bool traceMusic() { return getenv("SHOGO_TRACE_MUSIC") != nullptr; }
 
 // Music level against sound effects at full volume.
-constexpr float kMusicGain = 0.35f;
+constexpr float kMusicGain = 0.85f;
 
 // band: name (16 wide chars), ..., programs at 40, volumes at 56, pans at 72 (one per part).
 bool parseBand(const Chunk &form, ImaBand &band)

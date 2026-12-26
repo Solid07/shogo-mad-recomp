@@ -61,7 +61,7 @@ void SoftwareBackend::draw(const std::vector<DrawPoly> &polys, const DrawPass &p
 {
     if (!m_dst || polys.empty()) return;
     Surface &dst = *m_dst;
-    const Camera &cam = m_frame.cam;
+    const Camera &cam = pass.viewCamera ? *pass.viewCamera : m_frame.cam;
     const RenderResources &resources = *m_frame.res;
     RenderStats &stats = *m_frame.stats;
     const Vec3 &eye = pass.eye;
@@ -75,9 +75,14 @@ void SoftwareBackend::draw(const std::vector<DrawPoly> &polys, const DrawPass &p
 
     const ViewBasis basis = viewBasis(cam);
     const Vec3 right = basis.right, up = basis.up, fwd = basis.forward;
-    const float focal = (vw * 0.5f) / std::tan(cam.fovX * 0.5f);
-    const float cx = vp.left + vw * 0.5f, cyScreen = vp.top + vh * 0.5f;
-    const float tanX = (vw * 0.5f) / focal, tanY = (vh * 0.5f) / focal;
+    const float tanX = std::tan(cam.fovX * 0.5f), tanY = tanX * (vh / vw);
+    const float focal = vw * 0.5f / tanX;
+    const float cx = vp.left + vw * 0.5f - cam.shiftX * focal;
+    const float cyScreen = vp.top + vh * 0.5f;
+    const float leftSlope = cam.shiftX - tanX, rightSlope = cam.shiftX + tanX;
+    const float leftNorm = std::hypot(1.0f, leftSlope), rightNorm = std::hypot(1.0f, rightSlope);
+    const float top = tanY, bottom = -tanY;
+    const float topNorm = std::hypot(1.0f, top), bottomNorm = std::hypot(1.0f, bottom);
 
     std::vector<ViewVert> &in = m_in, &clipped = m_clipped;
     struct ScreenVert {
@@ -101,8 +106,8 @@ void SoftwareBackend::draw(const std::vector<DrawPoly> &polys, const DrawPass &p
         float cz = dot(c, fwd), cxv = dot(c, right), cyv = dot(c, up), rad = poly.sphereRadius;
         static const bool noCull = getenv("SHOGO_NOCULL") != nullptr;
         if (cz + rad < nearZ && !noCull) continue;
-        if (!noCull && (cxv - rad > cz * tanX + rad * 1.5f || -cxv - rad > cz * tanX + rad * 1.5f)) continue;
-        if (!noCull && (cyv - rad > cz * tanY + rad * 1.5f || -cyv - rad > cz * tanY + rad * 1.5f)) continue;
+        if (!noCull && (cxv < cz * leftSlope - rad * leftNorm || cxv > cz * rightSlope + rad * rightNorm)) continue;
+        if (!noCull && (cyv > cz * top + rad * topNorm || cyv < cz * bottom - rad * bottomNorm)) continue;
 
         in.clear();
         for (const DrawVert &v : poly.verts) {

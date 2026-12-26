@@ -67,6 +67,7 @@ public:
 
     // Music: adds frames of 44.1 kHz stereo to the buffer it is given. It has
     // its own volume, so the sound volume doesn't scale it.
+    void setMusicEnabled(bool enabled) { m_musicEnabled = enabled; }
     void setMusicSource(std::function<void(float *, int)> source) { m_music = std::move(source); }
 
     // Fills frames stereo samples (interleaved L R).
@@ -87,6 +88,7 @@ private:
         DVector where{};
         uint32_t attached = 0;  // object id
         bool local = false;
+        bool menuMusic = false;
         bool done = false;
         bool keep = false;  // GETHANDLE: stays until killed
         uint8_t priority = 0;
@@ -101,6 +103,7 @@ private:
     std::vector<float> m_acc;
     std::function<void(float *, int)> m_music;
     std::vector<float> m_musicBuf;
+    bool m_musicEnabled = true;
     std::vector<int16_t> m_stream;  // interleaved stereo
     double m_streamPos = 0;         // in source frames
     int m_streamRate = 0;

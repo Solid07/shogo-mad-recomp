@@ -101,7 +101,8 @@ void GpuPresenter::present(const Surface &s)
     SDL_SubmitGPUCommandBuffer(cmd);
 }
 
-void GpuPresenter::showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, int w, int h)
+void GpuPresenter::showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, int w, int h,
+                               SDL_GPUTexture *left, SDL_GPUTexture *right)
 {
     if (!m_window || w <= 0 || h <= 0) return;
     SDL_GPUTexture *swap = nullptr;
@@ -116,7 +117,8 @@ void GpuPresenter::showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, i
         ct.clear_color = {0, 0, 0, 1};
         SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr));
 
-        const float scale = std::min(float(sw) / float(w), float(sh) / float(h));
+        const bool triple = left && right;
+        const float scale = std::min(float(triple ? sw / 3 : sw) / float(w), float(sh) / float(h));
         const Uint32 bw = Uint32(float(w) * scale), bh = Uint32(float(h) * scale);
         SDL_GPUBlitInfo blit{};
         blit.source.texture = tex;
@@ -129,7 +131,16 @@ void GpuPresenter::showTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *tex, i
         blit.destination.h = bh;
         blit.load_op = SDL_GPU_LOADOP_LOAD;
         blit.filter = SDL_GPU_FILTER_NEAREST;
-        SDL_BlitGPUTexture(cmd, &blit);
+        if (triple) {
+            // Exact shared boundaries avoid gaps from independent rounding.
+            SDL_GPUTexture *panels[] = {left, tex, right};
+            for (Uint32 i = 0; i < 3; ++i) {
+                blit.source.texture = panels[i];
+                blit.destination.x = sw * i / 3;
+                blit.destination.w = sw * (i + 1) / 3 - blit.destination.x;
+                SDL_BlitGPUTexture(cmd, &blit);
+            }
+        } else SDL_BlitGPUTexture(cmd, &blit);
     }
 }
 

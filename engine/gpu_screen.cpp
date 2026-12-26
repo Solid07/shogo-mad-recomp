@@ -215,7 +215,7 @@ bool GpuScreen::init(GpuPresenter *presenter)
     if (fs) SDL_ReleaseGPUShader(m_device, fs);
     if (!m_copy || !m_add) return false;
 
-    SDL_GPUSamplerCreateInfo smp{};  // unused (texels are read directly), but Metal binds one per texture
+    SDL_GPUSamplerCreateInfo smp{};
     smp.min_filter = smp.mag_filter = SDL_GPU_FILTER_NEAREST;
     smp.address_mode_u = smp.address_mode_v = smp.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     m_sampler = SDL_CreateGPUSampler(m_device, &smp);
@@ -292,6 +292,11 @@ void GpuScreen::upload(SDL_GPUTexture *tex, const Surface &s)
 
 void GpuScreen::release()
 {
+    for (auto &tex : m_side) {
+        if (tex) SDL_ReleaseGPUTexture(m_device, tex);
+        tex = nullptr;
+    }
+    m_sideDrawn[0] = m_sideDrawn[1] = false;
     if (m_tex) SDL_ReleaseGPUTexture(m_device, m_tex);
     if (m_low) SDL_ReleaseGPUTexture(m_device, m_low);
     if (m_up) SDL_ReleaseGPUTransferBuffer(m_device, m_up);
@@ -430,8 +435,8 @@ void GpuScreen::drawTo(SDL_GPUTexture *target, const DRect &r, Op &op, SDL_GPUTe
     op.rect[1] = r.top;
     op.rect[2] = r.right;
     op.rect[3] = r.bottom;
-    op.sc[0] = target == m_tex ? float(m_w) / float(m_tw) : 1.0f;
-    op.sc[2] = target == m_tex ? float(m_h) / float(m_th) : 1.0f;
+    op.sc[0] = target != m_low ? float(m_w) / float(m_tw) : 1.0f;
+    op.sc[2] = target != m_low ? float(m_h) / float(m_th) : 1.0f;
     // Half a pixel larger all round: the shader decides each pixel by the
     // screen pixel it shows, so edges don't depend on rasterizer rounding.
     const float rect[8] = {float(r.left) - 0.5f, float(r.top) - 0.5f, float(r.right) + 0.5f, float(r.bottom) + 0.5f,
@@ -452,12 +457,13 @@ void GpuScreen::fill(Surface &screen, const DRect *rect, uint32_t color)
     draw(screen, clampRect(rect ? *rect : whole(screen), screen), op, nullptr, nullptr);
 }
 
-void GpuScreen::add(Surface &screen, const DRect &rect, const uint32_t rgb[3])
+void GpuScreen::add(Surface &screen, const DRect &rect, const uint32_t rgb[3], int panel)
 {
     Op op;
     op.a[0] = kAdd;
     for (int i = 0; i < 3; ++i) op.add[i] = float(rgb[i]) / 255.0f;
-    draw(screen, clampRect(rect, screen), op, nullptr, nullptr, true);
+    if (panel) drawTo(m_side[panel > 0], clampRect(rect, screen), op, m_dummy, m_dummy, true);
+    else draw(screen, clampRect(rect, screen), op, nullptr, nullptr, true);
 }
 
 void GpuScreen::blit(Surface &screen, const Surface &src, const DRect *srcRect, int dx, int dy, const BlitParams &p)
@@ -604,7 +610,7 @@ void GpuScreen::maskedBlit(Surface &screen, const Surface &src, const Surface &m
     draw(screen, clampRect(d, screen), op, &src, &mask);
 }
 
-GpuScreen::External GpuScreen::beginExternal(Surface &screen)
+GpuScreen::External GpuScreen::beginExternal(Surface &screen, int panel)
 {
     sync(screen);
     endPass();
@@ -613,6 +619,31 @@ GpuScreen::External GpuScreen::beginExternal(Surface &screen)
     m_state = State::GPU;
     e.cmd = m_cmd;
     e.texture = m_tex;
+    auto prepare = [&](SDL_GPUTexture *&tex) -> bool {
+        if (!tex) {
+            SDL_GPUTextureCreateInfo info{};
+            info.type = SDL_GPU_TEXTURETYPE_2D;
+            info.format = kFormat;
+            info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.width = Uint32(m_tw);
+            info.height = Uint32(m_th);
+            info.layer_count_or_depth = info.num_levels = 1;
+            tex = SDL_CreateGPUTexture(m_device, &info);
+            if (!tex) { SDL_Log("Panorama allocation failed: %s", SDL_GetError()); return false; }
+        }
+        SDL_GPUColorTargetInfo clear{};
+        clear.texture = tex;
+        clear.load_op = SDL_GPU_LOADOP_CLEAR;
+        clear.store_op = SDL_GPU_STOREOP_STORE;
+        clear.clear_color.a = 1;
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(m_cmd, &clear, 1, nullptr));
+        return true;
+    };
+    if (panel) {
+        if (!prepare(m_side[panel > 0])) return {};
+        e.texture = m_side[panel > 0];
+        m_sideDrawn[panel > 0] = true;
+    }
     e.w = m_tw;
     e.h = m_th;
     e.scale = float(m_tw) / float(m_w);
@@ -690,7 +721,10 @@ void GpuScreen::present(Surface &screen)
     sync(screen);
     endPass();
     if (!cmd()) return;
-    if (m_presenter && m_tex) m_presenter->showTexture(m_cmd, m_tex, m_tw, m_th);
+    if (m_presenter && m_tex)
+        m_presenter->showTexture(m_cmd, m_tex, m_tw, m_th, m_sideDrawn[0] ? m_side[0] : nullptr,
+                                 m_sideDrawn[1] ? m_side[1] : nullptr);
+    m_sideDrawn[0] = m_sideDrawn[1] = false;
     // At most one frame in flight: wait for the previous one before queueing.
     if (m_lastFrame) {
         SDL_WaitForGPUFences(m_device, true, &m_lastFrame, 1);

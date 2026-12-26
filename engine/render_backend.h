@@ -10,7 +10,9 @@
 
 #include "engine/surfaces.h"
 #include "engine/world_dat.h"
+#include "shogo_triple_fov.h"
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -35,9 +37,13 @@ enum : uint32_t {
 constexpr float kSkyPanStrength = 0.5f;
 
 struct Camera {
+    float shiftX = 0;  // horizontal slope at the centre of this viewport
+    int tripleFovDegrees = kTripleDefault;
     Vec3 pos;
     float pitch = 0, yaw = 0, roll = 0;  // radians; LithTech euler order, +pitch looks down
     float fovX = 1.5708f;                // horizontal field of view
+    bool surround = false;
+    int panel = 0;                       // -1 left, 0 centre, +1 right
     DRect rect{0, 0, 0, 0};              // viewport on the target (empty = whole surface)
     // When set, these axes are used instead of the Euler angles.
     bool hasBasis = false;
@@ -51,6 +57,10 @@ struct ViewBasis {
 ViewBasis viewBasis(const Camera &cam);
 // cam.rect clipped to the target, or the whole target when it's empty.
 DRect viewport(const Camera &cam, int width, int height);
+
+// Derive each triple-display view from the original game camera.
+Camera panelCamera(const Camera &cam, int panel);
+extern bool g_surround;
 
 struct DrawVert {
     Vec3 p;
@@ -132,6 +142,7 @@ struct DrawPass {
     // The list's contents stay as they are until resources.generation changes,
     // so a backend may keep its own copy (world, sky, unmoved world models).
     bool stable = false;
+    const Camera *viewCamera = nullptr;  // original aim and lens for the weapon
 };
 
 class RenderBackend {

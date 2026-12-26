@@ -56,7 +56,7 @@ struct VOut {
     float2 mode [[flat]];
 };
 struct VU {
-    float4 right, up, fwd, eye;
+    float4 right, up, fwd, eye;  // right.w holds the horizontal clip offset
     float4 proj;  // x scale, y scale, nearZ
 };
 struct Light {
@@ -76,7 +76,7 @@ vertex VOut vs_world(VIn in [[stage_in]], constant VU &u [[buffer(0)]])
     float3 d = in.pos - u.eye.xyz;
     float x = dot(d, u.right.xyz), y = dot(d, u.up.xyz), z = dot(d, u.fwd.xyz);
     VOut o;
-    o.pos = float4(x * u.proj.x, y * u.proj.y, u.proj.z, z);
+    o.pos = float4(x * u.proj.x - z * u.right.w, y * u.proj.y, u.proj.z, z);
     o.world = in.pos;
     o.uv = in.uv / in.misc.xy;
     o.rgb = in.rgb;
@@ -242,6 +242,7 @@ private:
     SDL_GPUTexture *makeTexture(SDL_GPUTextureFormat format, Uint32 usage, int w, int h, int levels = 1,
                                 SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1);
     void uploadTexture(SDL_GPUTexture *tex, const void *data, int w, int h, int bytesPerTexel, bool mipmaps = false);
+    void resolveSamples();
     void copyBackground();
     void applyScreenAdd();
 
@@ -279,6 +280,9 @@ private:
     int m_atlasW = 1, m_atlasH = 1;
     std::vector<AtlasRect> m_atlasRects;
     std::map<std::tuple<const void *, bool, size_t>, Geometry> m_stable;
+    // Shared only for the three consecutive passes of a single world frame.
+    std::map<const std::vector<DrawPoly> *, Geometry> m_panelGeometry;
+    void releasePanelGeometry();
 };
 
 GpuBackend::~GpuBackend()
@@ -501,8 +505,16 @@ void GpuBackend::uploadTexture(SDL_GPUTexture *tex, const void *data, int w, int
     SDL_ReleaseGPUTransferBuffer(m_device, tb);  // freed once the GPU is done with it
 }
 
+void GpuBackend::releasePanelGeometry()
+{
+    for (auto &kv : m_panelGeometry)
+        if (kv.second.buffer) SDL_ReleaseGPUBuffer(m_device, kv.second.buffer);
+    m_panelGeometry.clear();
+}
+
 void GpuBackend::releaseScene()
 {
+    releasePanelGeometry();
     for (SDL_GPUTexture *t : m_textures)
         if (t) SDL_ReleaseGPUTexture(m_device, t);
     m_textures.clear();
@@ -750,13 +762,15 @@ void GpuBackend::begin(Surface &dst, const RenderFrame &frame)
 {
     m_dst = &dst;
     m_frame = frame;
+    if (frame.cam.panel < 0) releasePanelGeometry();
     m_hasScreenAdd = false;
     m_msaaReady = false;
     m_direct = m_screen && m_screen->isScreen(dst);
+    if (frame.cam.panel && !m_direct) { m_cmd = nullptr; return; }
     int tw = dst.width, th = dst.height;
     m_scale = 1;
     if (m_direct) {
-        const GpuScreen::External e = m_screen->beginExternal(dst);
+        const GpuScreen::External e = m_screen->beginExternal(dst, frame.cam.panel);
         m_cmd = e.cmd;
         m_target = e.texture;
         tw = e.w;
@@ -827,6 +841,10 @@ void GpuBackend::draw(const std::vector<DrawPoly> &polys, const DrawPass &pass)
         auto it = m_stable.find(key);
         if (it == m_stable.end()) it = m_stable.emplace(key, build(polys, pass)).first;
         geo = &it->second;
+    } else if (m_frame.cam.surround && m_direct) {
+        auto it = m_panelGeometry.find(&polys);
+        if (it == m_panelGeometry.end()) it = m_panelGeometry.emplace(&polys, build(polys, pass)).first;
+        geo = &it->second;
     } else {
         temp = build(polys, pass);
     }
@@ -836,13 +854,15 @@ void GpuBackend::draw(const std::vector<DrawPoly> &polys, const DrawPass &pass)
     }
     if (!geo->buffer) return;
 
-    const ViewBasis b = viewBasis(m_frame.cam);
-    const float t = std::tan(m_frame.cam.fovX * 0.5f);
-    VertUniforms vu = {{b.right.x, b.right.y, b.right.z, 0},
+    const Camera &cam = pass.viewCamera ? *pass.viewCamera : m_frame.cam;
+    const ViewBasis b = viewBasis(cam);
+    const float t = std::tan(cam.fovX * 0.5f);
+    const float yScale = (vw / vh) / t;
+    VertUniforms vu = {{b.right.x, b.right.y, b.right.z, cam.shiftX / t},
                        {b.up.x, b.up.y, b.up.z, 0},
                        {b.forward.x, b.forward.y, b.forward.z, 0},
                        {pass.eye.x, pass.eye.y, pass.eye.z, 0},
-                       {1.0f / t, (vw / vh) / t, pass.nearZ, 0}};
+                       {1.0f / t, yScale, pass.nearZ, 0}};
     FragUniforms fu{};
     for (int i = 0; i < 3; ++i) fu.lightScale[i] = m_frame.lightScale[i];
     fu.lightScale[3] = 1;
@@ -916,7 +936,7 @@ void GpuBackend::applyScreenAdd()
                              uint32_t(std::clamp(m_screenAdd[0], 0.0f, 1.0f) * 255)};
     if (m_direct) {
         const uint32_t rgb[3] = {add[2], add[1], add[0]};
-        m_screen->add(dst, vp, rgb);
+        m_screen->add(dst, vp, rgb, m_frame.cam.panel);
         return;
     }
     for (int y = vp.top; y < vp.bottom; ++y) {
@@ -929,9 +949,8 @@ void GpuBackend::applyScreenAdd()
     }
 }
 
-void GpuBackend::end()
+void GpuBackend::resolveSamples()
 {
-    if (!m_cmd) return;
     if (m_msaaReady) {  // resolve the samples into the frame
         SDL_GPUColorTargetInfo ct{};
         ct.texture = m_msaa;
@@ -941,6 +960,13 @@ void GpuBackend::end()
         SDL_EndGPURenderPass(SDL_BeginGPURenderPass(m_cmd, &ct, 1, nullptr));
         m_msaaReady = false;
     }
+}
+
+void GpuBackend::end()
+{
+    if (m_frame.cam.surround && !m_frame.cam.panel) releasePanelGeometry();
+    if (!m_cmd) return;
+    resolveSamples();
     if (m_direct) {  // the screen submits its command buffer
         m_cmd = nullptr;
         if (m_hasScreenAdd) applyScreenAdd();

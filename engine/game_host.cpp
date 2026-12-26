@@ -103,6 +103,9 @@ bool GameHost::startClient(const char *path, int width, int height, std::string 
     if (!session.readConfigFile("autoexec.cfg")) fprintf(stderr, "[input] autoexec.cfg not found: no key bindings\n");
     else printf("[input] autoexec.cfg: %zu bindings\n", session.input.bindingCount());
     session.runCommandLine(commandLine);
+    // Previous builds saved Triple 280 as 5 and Triple 170 as 6.
+    if (const auto *mode = session.vars.find("DisplayMode"); mode && (mode->number == 5 || mode->number == 6))
+        session.vars.set("DisplayMode", "4");
     if (onConfigured) onConfigured();
 
     auto setInstance = sym<void (*)(void *)>(lib, "SetInstanceHandle", err);
@@ -138,6 +141,9 @@ void GameHost::frame(double dt)
     clientShell->PreUpdate(clientShell);
     clientShell->Update(clientShell);
     clientShell->PostUpdate(clientShell);
+    const auto *enabled = session.vars.find("MusicEnable");
+    const auto *disabled = session.vars.find("DisableMusic");
+    mixer().setMusicEnabled((!enabled || enabled->number != 0) && (!disabled || disabled->number == 0));
 }
 
 void GameHost::stopClient()

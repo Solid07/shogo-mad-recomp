@@ -154,6 +154,12 @@ add_dependencies(shogo-probe shogo_object shogo_cshell)
 # shogo: the game in a window.
 find_package(SDL3 CONFIG REQUIRED)
 add_executable(shogo engine/shogo_main.cpp engine/launcher.cpp engine/gpu_present.cpp engine/render_gpu.cpp engine/gpu_screen.cpp)
+enable_language(OBJCXX)
+# Keep Cocoa separate from the game's Windows compatibility headers (BOOL).
+add_library(shogo_display STATIC engine/triple_display.mm)
+target_include_directories(shogo_display PRIVATE "${CMAKE_SOURCE_DIR}")
+set_property(TARGET shogo_display PROPERTY OBJCXX_STANDARD 17)
+target_link_libraries(shogo PRIVATE shogo_display "-framework AppKit")
 target_include_directories(shogo PRIVATE "${CMAKE_SOURCE_DIR}")
 target_link_libraries(shogo PRIVATE shogo_engine shogo_compat SDL3::SDL3)
 target_compile_definitions(shogo PRIVATE SHOGO_RECOMP_VERSION="${PROJECT_VERSION}")

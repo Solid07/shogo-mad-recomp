@@ -111,6 +111,15 @@ uint32_t Mixer::play(const PlaySoundInfo &info, EngineObject *attachTo, bool loc
 
     Voice v;
     v.id = m_nextId++;
+    // Shogo pauses world sounds before starting its menu and loading loops.
+    // They use PlaySound rather than the interactive score API.
+    if (info.m_dwFlags & PLAYSOUND_LOOP) {
+        const auto key = RezFile::key(info.m_szSoundName);
+        constexpr char prefix[] = "SOUNDS/INTERFACE/LOOP";
+        const size_t digit = sizeof(prefix) - 1;
+        v.menuMusic = key.size() == digit + 5 && key.compare(0, digit, prefix) == 0 &&
+                      key[digit] >= '1' && key[digit] <= '6' && key.compare(digit + 1, 4, ".WAV") == 0;
+    }
     v.data = data;
     v.flags = info.m_dwFlags;
     v.volume = (info.m_dwFlags & PLAYSOUND_CTRL_VOL) ? info.m_nVolume / 100.0f : 1.0f;
@@ -245,11 +254,18 @@ void Mixer::mix(int16_t *out, int frames)
         if (!o || o->removed) v.done = true;
         else v.where = o->pos;
     }
-    if (!m_paused) {
+    m_musicBuf.assign(size_t(frames) * 2, 0.0f);
+    {
         for (Voice &v : m_voices) {
-            if (v.done) continue;
+            if (v.done || (m_paused && !v.menuMusic)) continue;
+            auto &bus = v.menuMusic ? m_musicBuf : m_acc;
             float gl, gr;
             gains(v, gl, gr);
+            if (v.menuMusic) {
+                const float level = float(music().volume()) / 100.0f;
+                gl *= level;
+                gr *= level;
+            }
             const std::vector<int16_t> &s = v.data->samples;
             const double step = double(v.data->rate) / kRate;
             const bool loop = (v.flags & PLAYSOUND_LOOP) != 0;
@@ -267,8 +283,8 @@ void Mixer::mix(int16_t *out, int frames)
                 float t = float(v.pos - double(i0));
                 float smp = (s[i0] + (s[i1] - s[i0]) * t) * (1.0f / 32768.0f);
                 if (gl > 0 || gr > 0) {
-                    m_acc[size_t(i) * 2] += smp * gl;
-                    m_acc[size_t(i) * 2 + 1] += smp * gr;
+                    bus[size_t(i) * 2] += smp * gl;
+                    bus[size_t(i) * 2 + 1] += smp * gr;
                 }
                 v.pos += step;
             }
@@ -291,12 +307,11 @@ void Mixer::mix(int16_t *out, int frames)
             m_streamPos += step;
         }
     }
-    m_musicBuf.assign(size_t(frames) * 2, 0.0f);
     if (m_music) m_music(m_musicBuf.data(), frames);
     const float master = m_volume / 100.0f;
     for (size_t i = 0; i < m_acc.size(); ++i) {
         // Soft knee above 0.75 so piles of gunfire squash instead of clipping.
-        float x = m_acc[i] * master + m_musicBuf[i], a = std::fabs(x);
+        float x = m_acc[i] * master + (m_musicEnabled ? m_musicBuf[i] : 0.0f), a = std::fabs(x);
         if (a > 0.75f) x = std::copysign(0.75f + 0.25f * std::tanh((a - 0.75f) / 0.25f), x);
         out[i] = int16_t(x * 32767.0f);
     }

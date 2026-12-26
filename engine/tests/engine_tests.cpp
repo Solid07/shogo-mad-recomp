@@ -10,6 +10,7 @@
 #include "engine/inno_setup.h"
 #include "engine/dtx.h"
 #include "engine/render_world.h"
+#include "engine/triple_display.h"
 #include "engine/world_dat.h"
 #include "engine/api_common.h"
 #include "engine/math3d.h"
@@ -734,6 +735,34 @@ static void testSoundMixer(const shogo::ResourceFS &fs)
     info.m_dwFlags = PLAYSOUND_LOCAL;
     CHECK(m.play(info, nullptr, false) == 0);
     m.clear();
+
+    // The menu pauses effects and plays a loop through the music slider.
+    m.pause(true);
+    m.play(info, nullptr, false);
+    energy(l, r);
+    CHECK(l == 0 && r == 0);
+    m.setVolume(0);
+    auto &score = shogo::music();
+    const int savedVolume = score.volume();
+    info.m_dwFlags = PLAYSOUND_LOCAL | PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE;
+    for (int loop = 1; loop <= 6; ++loop) {
+        snprintf(info.m_szSoundName, sizeof(info.m_szSoundName), "Sounds/Interface/loop%d.wav", loop);
+        const auto handle = m.play(info, nullptr, false);
+        CHECK(handle != 0);
+        score.setVolume(100);
+        m.setMusicEnabled(true);
+        energy(l, r);
+        CHECK(l > 0 && r > 0);
+        score.setVolume(0);
+        energy(l, r);
+        CHECK(l == 0 && r == 0);
+        score.setVolume(100);
+        m.setMusicEnabled(false);
+        energy(l, r);
+        CHECK(l == 0 && r == 0);
+        m.kill(handle);
+    }
+    score.setVolume(savedVolume);
 }
 
 static void testParticles()
@@ -1419,8 +1448,140 @@ static void testInstaller(const std::string &installer, const char *gameData)
     CHECK(!notOne.open(gameData ? std::string(gameData) + "/console.pcx" : "/etc/hosts", &err) && !err.empty());
 }
 
+// A small square facing the player must stay square at the crosshair.
+// Measure both dimensions in rendered pixels, including at steep pitch.
+static void testTripleProportions()
+{
+    using namespace shogo;
+    WorldRenderer renderer;
+    for (float pitch : {0.0f, -0.17f, 0.17f, -0.5f, 0.5f, -0.79f, 0.79f, -1.47f, 1.47f}) {
+        Camera cam;
+        cam.pitch = pitch;
+        cam.surround = true;
+        const auto b = viewBasis(cam);
+        DrawPoly square{};
+        constexpr float corners[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+        for (auto [x, y] : corners) {
+            Vec3 pos{x, 10 * b.forward.y + y * b.up.y, 10 * b.forward.z + y * b.up.z};
+            square.verts.push_back({pos, 0, 0, 1, 1, 1});
+        }
+        renderer.addDynamic(square, false);
+        Surface dst(640, 360);
+        renderer.render(dst, cam);
+        int width = 0, height = 0;
+        for (int x = 0; x < dst.width; ++x) width += (dst.row(180)[x] & 0xFFFFFF) != 0;
+        for (int y = 0; y < dst.height; ++y) height += (dst.row(y)[320] & 0xFFFFFF) != 0;
+        CHECK(width >= 59 && width <= 64);
+        CHECK(std::abs(height - width) <= 3);
+    }
+}
+
+static void testTripleDisplay()
+{
+    using namespace shogo;
+    std::array<DisplayBounds, 3> screens{{{0, 0, 1920, 1080}, {1920, 0, 1920, 1080}, {-1920, 0, 1920, 1080}}};
+    auto span = tripleSpan(screens);
+    CHECK(span && span->x == -1920 && span->w == 5760 && span->h == 1080);
+    for (auto field : {&DisplayBounds::x, &DisplayBounds::y, &DisplayBounds::w, &DisplayBounds::h}) {
+        auto bad = screens;
+        bad[1].*field += 1;
+        CHECK(!tripleSpan(bad));
+    }
+    Camera cam;
+    cam.yaw = 0.7f;
+    for (float pitch : {-1.47f, -1.2f, -0.83f, -0.3f, -0.175f, -0.174f, -0.1f, 0.0f,
+                        0.1f, 0.174f, 0.175f, 0.3f, 0.83f, 1.2f, 1.47f}) {
+        cam.hasBasis = false;
+        cam.pitch = pitch;
+        cam.roll = pitch == 0 ? 0 : 0.1f;
+        const auto basis = viewBasis(cam);
+        cam.hasBasis = true;
+        cam.right = basis.right;
+        cam.forward = basis.forward;
+        cam.up = basis.up;
+        for (float fov : {0.45f, 1.5707963f, 1.8f}) {
+            cam.fovX = fov;
+            cam.surround = true;
+            cam.tripleFovDegrees = kTripleMin;
+            const Camera flat = panelCamera(cam, 0);
+            const float t = std::tan(flat.fovX * 0.5f);
+            for (int side : {-1, 0, 1}) {
+                const Camera panel = panelCamera(cam, side);
+                CHECK(panel.fovX == flat.fovX);
+                const auto view = viewBasis(panel);
+                // Every column must equal the same column of one wide
+                // camera, including at both shared edges and at full pitch.
+                for (float u : {-1.0f, 0.0f, 1.0f}) {
+                    for (float v : {-0.5625f, 0.0f, 0.5625f}) {
+                        for (auto axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
+                            float ray = view.forward.*axis + (panel.shiftX + u * t) * (view.right.*axis)
+                                        + v * t * (view.up.*axis);
+                            float wide = basis.forward.*axis + (2 * side + u) * t * (basis.right.*axis)
+                                         + v * t * (basis.up.*axis);
+                            CHECK(std::fabs(ray - wide) < 0.00001f);
+                        }
+                    }
+                }
+            }
+            for (int degrees = kTripleMin; degrees <= kTripleMax; degrees += kTripleStep) {
+                cam.tripleFovDegrees = degrees;
+                const auto centre = panelCamera(cam, 0);
+                CHECK(centre.fovX == flat.fovX && centre.shiftX == 0);
+                for (int side : {-1, 1}) {
+                    const auto panel = panelCamera(cam, side);
+                    const auto view = viewBasis(panel);
+                    const float width = std::tan(panel.fovX * 0.5f);
+                    const float distance = t / width;
+                    // The inside edge must coincide with the centre at every elevation.
+                    for (float v : {-0.5625f, 0.0f, 0.5625f}) {
+                        for (auto axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
+                            float x = panel.shiftX - side * width;
+                            float ray = view.forward.*axis + x * (view.right.*axis) + v * width * (view.up.*axis);
+                            float edge = basis.forward.*axis + side * t * (basis.right.*axis) + v * t * (basis.up.*axis);
+                            CHECK(std::fabs(ray * distance - edge) < 0.00001f);
+                        }
+                    }
+                    if (fov == 1.5707963f) {
+                        const auto dot = [](Vec3 a, Vec3 b) { return a.x*b.x + a.y*b.y + a.z*b.z; };
+                        float hinge = std::atan2(side * dot(view.forward, basis.right), dot(view.forward, basis.forward));
+                        float outer = hinge + std::atan(side * panel.shiftX + width);
+                        CHECK(std::fabs(2 * outer * 180 / 3.14159265f - degrees) < 0.5f);
+                        if (degrees == kTripleDefault) CHECK(std::fabs(hinge - 0.34906585f) < 0.00001f);
+                    }
+                }
+            }
+        }
+    }
+    struct Recorder : RenderBackend {
+        int panel = 0, passes = 0;
+        int draws[3]{};
+        void begin(Surface &, const RenderFrame &f) override { panel = f.cam.panel; ++passes; }
+        void draw(const std::vector<DrawPoly> &p, const DrawPass &) override { draws[panel + 1] += int(p.size()); }
+        void clearDepth() override {}
+        void screenAdd(const float *) override {}
+        void end() override {}
+    };
+    WorldRenderer renderer;
+    auto backend = std::make_unique<Recorder>();
+    Recorder *r = backend.get();
+    renderer.setBackend(std::move(backend));
+    DrawPoly poly{};
+    poly.verts.resize(3);
+    renderer.addDynamic(poly, false);
+    renderer.addDynamic(poly, true);
+    Surface dst(800, 450);
+    cam.surround = true;
+    renderer.render(dst, cam);
+    CHECK(r->passes == 3 && r->draws[0] == 1 && r->draws[1] == 2 && r->draws[2] == 1);
+    cam.surround = false;
+    renderer.render(dst, cam);
+    CHECK(r->passes == 4 && r->panel == 0 && r->draws[1] == 2);
+}
+
 int main()
 {
+    testTripleDisplay();
+    testTripleProportions();
     testFormatMessage();
     testFontDraw();
     testPCX();

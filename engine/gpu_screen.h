@@ -72,9 +72,9 @@ public:
         int w = 0, h = 0;   // the texture's size
         float scale = 1;    // its pixels per screen pixel
     };
-    External beginExternal(Surface &screen);
+    External beginExternal(Surface &screen, int panel = 0);
     // Adds rgb (0..255 each, saturating) inside rect, like the CPU screen tint.
-    void add(Surface &screen, const DRect &rect, const uint32_t rgb[3]);
+    void add(Surface &screen, const DRect &rect, const uint32_t rgb[3], int panel = 0);
 
 private:
     struct Op;
@@ -108,6 +108,8 @@ private:
     SDL_GPUTexture *m_dummy = nullptr;
 
     SDL_GPUTexture *m_tex = nullptr;  // m_tw x m_th
+    SDL_GPUTexture *m_side[2] = {};
+    bool m_sideDrawn[2] = {};
     SDL_GPUTexture *m_low = nullptr;  // screen-sized, when scaled: uploads and read-backs pass through it
     SDL_GPUTransferBuffer *m_up = nullptr, *m_down = nullptr;
     uint64_t m_screenId = 0;
