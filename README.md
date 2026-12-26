@@ -6,10 +6,30 @@ full music and sound, and the original campaign from start to finish.
 
 You bring your own copy of the game (from GOG or Steam); this project gives it a new engine to run on.
 
-**New in V1.1** — Choose Classic, Balanced, or Custom in [Options > Enemy AI](#enemy-ai).
+## What's new
+
+### V1.1 — Enemy AI and visual fixes
+
+Choose Classic, Balanced, or Custom in [Options > Enemy AI](#enemy-ai).
 Balanced gives you more time to react and disables enemy critical hits. Custom lets you
 tune each setting. This release also fixes destroyed objects reappearing and improves
 the menu background on triple monitors.
+
+### V1.0 — Triple monitors, muzzle flashes, and music
+
+- **Triple-monitor mode** renders a continuous view across three matching displays
+  using Metal. The side views follow the centre camera as you look up and down.
+  Your weapon, crosshair, HUD, and menus stay on the centre screen.
+- **Triple FOV slider** lets you adjust total horizontal coverage from 145° to 200°
+  in 5° steps. Start at 170° and adjust the side views without changing your
+  centre view. Shogo remembers your choice when you quit normally.
+- **Muzzle flashes** follow the barrel through recoil. With dual pistols, the flash
+  stays on the pistol that fired.
+- **Music fixes** restore music in menus and loading screens, make those tracks
+  follow the music volume setting, and raise the in-game score relative to sound effects.
+
+To get started, open [Options > Display](#display) and select **Triple monitor** under
+**Resolution**. The **Triple FOV** slider is directly below it.
 
 ![Triple monitor mode: a station interior spans all three displays in one continuous view](docs/images/triple-1.webp)
 
