@@ -170,7 +170,7 @@ covered in the [developer notes](docs/development.md).
 
 ## Credits and legal stuff
 
-Made by Erik Wessel — shogo-recomp.unlocking364@passmail.net
+Main credit goes to https://github.com/eriken/shogo-mad-recomp
 
 **THIS PORT IS NOT MADE BY OR SUPPORTED BY Monolith Productions, or any of its affiliates
 and subsidiaries.**
