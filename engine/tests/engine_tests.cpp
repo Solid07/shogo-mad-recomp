@@ -11,6 +11,7 @@
 #include "engine/dtx.h"
 #include "engine/render_world.h"
 #include "engine/triple_display.h"
+#include "shogo_enemy_ai.h"
 #include "engine/world_dat.h"
 #include "engine/api_common.h"
 #include "engine/math3d.h"
@@ -1484,6 +1485,47 @@ static void testTripleProportions()
     }
 }
 
+static void testEnemySettings()
+{
+    namespace ai = shogo::enemy;
+    int vars[] = {ai::Classic, 50, 250, 225, 75, 1};
+    auto get = [&] { return ai::settings([&](ai::Setting k) { return ai::value(k, vars[k]); }); };
+    auto classic = get();
+    CHECK(!classic.latest && classic.spread == 100 && classic.damage == 100 && classic.critical);
+    vars[ai::Preset] = ai::Balanced;
+    auto balanced = get();
+    CHECK(balanced.earliest == 300 && balanced.latest == 600);
+    CHECK(balanced.spread == 150 && balanced.damage == 100 && !balanced.critical);
+    vars[ai::Preset] = ai::Custom;
+    auto custom = get();
+    CHECK(custom.earliest == 50 && custom.latest == 250);
+    CHECK(custom.spread == 225 && custom.damage == 75 && custom.critical);
+    vars[ai::Earliest] = 300;
+    CHECK(get().latest == 300);
+    CHECK(ai::value(ai::Preset, 99) == ai::Balanced);
+    CHECK(ai::value(ai::Spread, 119) == 125);
+
+    ai::Reaction reaction;
+    int rolls = 0;
+    auto roll = [&](int low, int high) {
+        CHECK(low == 300 && high == 600);
+        ++rolls;
+        return 400;
+    };
+    CHECK(!reaction.waiting(classic, 1, true, roll));
+    CHECK(reaction.waiting(balanced, 1, false, roll));
+    CHECK(rolls == 0);
+    CHECK(reaction.waiting(balanced, 2, true, roll));
+    CHECK(reaction.waiting(balanced, 2.3f, true, roll));
+    CHECK(!reaction.waiting(balanced, 2.5f, true, roll));
+    CHECK(!reaction.waiting(balanced, 2.6f, false, roll));
+    CHECK(!reaction.waiting(balanced, 2.7f, true, roll));
+    CHECK(rolls == 1);
+    CHECK(reaction.waiting(balanced, 3.4f, false, roll));
+    CHECK(reaction.waiting(balanced, 3.5f, true, roll));
+    CHECK(rolls == 2);
+}
+
 static void testTripleDisplay()
 {
     using namespace shogo;
@@ -1588,6 +1630,7 @@ static void testTripleDisplay()
 
 int main()
 {
+    testEnemySettings();
     testTripleDisplay();
     testTripleProportions();
     testFormatMessage();

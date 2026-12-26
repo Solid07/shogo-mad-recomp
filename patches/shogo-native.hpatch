@@ -685,6 +685,10 @@ file ClientShellDLL/MainMenu.cpp 6b1ba442c06d3003
 @ 350 1 22633cbf021fc5ab
 + ["\t", [350, 6, 11], ";\n"]
 + [[350, 0, 6], [350, 10, null]]
+@ 383 1 cfd8f3c679523fd1
++ ["    ", [380, 1, 8], "Version", [380, 17, 45], [380, 46, 50], "Version", [380, 59, null]]
++ ["    ", [381, 1, 4], "Version", [381, 13, null]]
++ ["    ", [383, 1, null]]
 file ClientShellDLL/MessageBox.cpp 61a9ca8c3f0f273e
 @ 22 1 6ed5c15ecf37d3d6
 + [[22, 0, 103], ", char* pText)\n"]
@@ -737,22 +741,49 @@ file ClientShellDLL/NewGameMenu.cpp 634b24fd7a7cdc14
 + ["\t", [83, 6, 11], ";\n"]
 + [[83, 0, 6], [83, 10, null]]
 file ClientShellDLL/OptionsMenu.cpp 91b277ac7c6731bd
+@ 13 0 -
++ [[13, 0, 8], "Enemy", [13, 22, 31], [13, 32, null]]
+@ 24 0 -
++ [[24, 0, 3], "Enemy", [24, 17, 39], [24, 40, null]]
 @ 68 18 c3e6867df56456e9
 + ["\t\t// Port: gamepads a", [73, 23, 26], "'t supported yet (the j", [73, 37, 44], " m", [73, 45, 48], " was for\n"]
 + ["\t\t// DirectInput j", [68, 9, 16], "s).\n"]
 + [[77, 2, null]]
 + [[78, 2, 50], "\"Gamepad support is not implemented yet.\"", [78, 74, null]]
+@ 88 0 -
++ ["    {\n"]
++ ["        m_Enemy", [89, 9, 13], ".Reset(", [89, 40, null]]
++ ["        ", [89, 2, 29], "(&m_EnemyMenu", [89, 40, null]]
++ ["    }\n"]
++ ["    ", [87, 1, 26], "6)\n"]
 @ 119 1 8507e9b6e731fc98
 + [[119, 0, 94], "\"key bindings\"", [119, 106, 133], "\t// port: was \"keyboard\"\n"]
-@ 121 1 192ba769d2f75e14
+@ 121 2 1f94b5d5c262fd09
 + [[121, 0, 94], "\"gamepad\"", [121, 106, 133], "\t// port: was \"joystick\"\n"]
++ [[122, 0, 94], "\"enemy ai\"", [122, 102, null]]
++ [[122, 0, 15], "6", [122, 16, null]]
 @ 126 1 02da45cc5f066414
 + [[126, 0, 104], "\"key bindings\"", [126, 116, null]]
-@ 128 1 977805e9d2783c3c
+@ 128 2 16bfcec3110cd84c
 + [[128, 0, 104], "\"gamepad\"", [128, 116, null]]
++ [[129, 0, 104], "\"enemy ai\"", [129, 112, null]]
++ [[129, 0, 15], "6", [129, 16, null]]
 @ 134 1 0aafa7d4ee9097dd
 + ["\t", [134, 6, 11], ";\n"]
-+ [[134, 0, 6], [134, 10, null]]
++ [[134, 0, 6], [134, 10, 21], "7", [134, 22, null]]
+@ 143 1 3ea5e0a7b1e678d8
++ [[143, 0, 17], "7", [143, 18, null]]
+@ 155 1 0aafa7d4ee9097dd
++ [[155, 0, 21], "7", [155, 22, null]]
+file ClientShellDLL/OptionsMenu.h 9e7d16703ad5d594
+@ 10 0 -
++ [[7, 0, 10], "shogo_enemy_m", [7, 19, null]]
+@ 18 1 afcdc9fe0876f90d
++ [[18, 0, 41], "!m_Enemy", [18, 58, 84], [18, 41, null]]
+@ 21 1 6069e48c3a907176
++ [[21, 0, 37], " m_Enemy", [21, 54, 79], [21, 37, null]]
+@ 50 0 -
++ ["\tCEnemy", [50, 16, 20], " m_Enemy", [50, 37, null]]
 file ClientShellDLL/PlayerInventory.cpp 683acca294df0a85
 @ 122 1 22633cbf021fc5ab
 + ["\t", [122, 6, 11], ";\n"]
@@ -963,10 +994,37 @@ file ClientShellDLL/WeaponModel.h 1b40d6d180c0520c
 @ 30 0 -
 + [[27, 0, 7], "Reload", [27, 25, 29], "// native port: the Reload key\n"]
 file ObjectDLL/BaseAI.cpp 5041931158764b0f
+@ 2956 1 6635be2aecd088b8
++ [[2953, 0, 3], [2146, 2, null]]
++ ["            {\n"]
++ [["ClientRes/ClientRes.rc", 78, 0, 16], "const int spread", [2953, 19, 22], "shogo::enemy::current", [3799, 5, 15], ").spread;\n"]
++ ["               ", [2953, 9, 20], "*= spread / 1", [2953, 67, null]]
++ ["               ", [2954, 9, 20], "*= spread / 1", [2954, 67, null]]
++ ["            }\n"]
++ ["            ", [2956, 3, null]]
+@ 3979 1 2ce89d5299353e2a
++ ["\t// Delay the start of a burst, leaving w", [3976, 12, 18], "cycling and scripted\n"]
++ ["  ", [3979, 34, 39], "comba", [4901, 22, 32], "other NPCs untouched.\n"]
++ ["    ", [3977, 1, 5], [2146, 6, null]]
++ ["    {\n"]
++ ["        const auto tuning", [3976, 17, 20], "shogo::enemy::current", [3799, 5, 15], [3976, 43, null]]
++ ["        ", [3979, 1, 5], "tuning.latest && m_reaction.waiting(tuning, ", [3979, 5, 15], ", ", [5859, 5, 31], ",\n"]
++ [["ClientRes/ClientRes.rc", 78, 0, 16], "[]", ["Shared/RiotCommonUtilities.cpp", 35, 13, 29], " {", [3977, 14, 22], [615, 39, 49], "lo, hi); }))\n"]
++ ["           ", [3977, 14, null]]
++ ["    }\n"]
++ ["\n"]
++ ["    ", [3979, 1, null]]
 @ 5329 3 72cfaa05c8f7100f
 + ["\t\tconst ", [5329, 2, null]]
 + ["\t\tconst ", [5330, 2, null]]
 + ["\t\tconst ", [5331, 2, null]]
+@ 5566 0 -
++ [[5567, 0, 4], "reac", [5567, 53, 58], "= {};\n"]
+file ObjectDLL/BaseAI.h b92db6e75cb43e89
+@ 15 0 -
++ [[14, 0, 10], "shogo_enemy_ai", [14, 23, null]]
+@ 341 0 -
++ ["\t\t", [342, 41, 44], "go::enemy::Reaction m_reaction;\n"]
 file ObjectDLL/BaseCharacter.cpp 8aa377451bae994b
 @ 58 0 -
 + ["\n"]
@@ -996,6 +1054,22 @@ file ObjectDLL/DebrisFuncs.cpp 92d4a3b80a0a813f
 file ObjectDLL/DebrisFuncs.h 33b3f0421f5d1e6d
 @ 65 1 cc692b618c4d5444
 + [[65, 0, 14], [65, 16, null]]
+file ObjectDLL/Destructable.cpp bd357b4123f1275d
+@ 13 0 -
++ [[12, 0, 10], "shogo_enemy_ai", [12, 22, null]]
+@ 588 1 922b5366eb5c17d7
++ [[588, 0, 4], "Only tune NPC attacks on", [493, 13, 24], ", never self ", [588, 11, 14], "environment", [588, 20, 23], "damage.\n"]
++ ["    bool allowC", [588, 15, 23], "= true;\n"]
++ ["    ", [585, 1, 5], [755, 5, 17], [607, 6, 29], "IsAI", [784, 21, null]]
++ ["    {\n"]
++ ["        const auto tuning = shogo::enemy::curren", [388, 19, 30], ");\n"]
++ ["        f", [585, 13, 19], " *= tuning.damage / 100.0f;\n"]
++ ["        allowCritical = tuning.", [588, 14, 22], ";\n"]
++ ["    }\n"]
++ ["\n"]
++ ["    ", [588, 1, null]]
+@ 593 1 75abffa71a17da68
++ ["\t\tif (allowCritical) ", [593, 2, null]]
 file ObjectDLL/DialogTrigger.cpp 50b2ddde453d5541
 @ 334 1 9b42ec10d36153d1
 + [[333, 0, 5], "i;\n"]

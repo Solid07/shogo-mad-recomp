@@ -6,10 +6,10 @@ full music and sound, and the original campaign from start to finish.
 
 You bring your own copy of the game (from GOG or Steam); this project gives it a new engine to run on.
 
-**New in this build: triple monitor mode, an FOV slider, and graphical fixes.** Play across
-three displays in one seamless Metal window, dial in the total horizontal field of view
-(145°–200°) to match your monitor layout, and enjoy corrected rendering glitches from the
-latest graphical fixes.
+**New in V1.1** — Choose Classic, Balanced, or Custom in [Options > Enemy AI](#enemy-ai).
+Balanced gives you more time to react and disables enemy critical hits. Custom lets you
+tune each setting. This release also fixes destroyed objects reappearing and improves
+the menu background on triple monitors.
 
 ![Triple monitor mode: a station interior spans all three displays in one continuous view](docs/images/triple-1.webp)
 
@@ -53,8 +53,8 @@ to fork the project and take it there yourself.
 
 ## Getting started
 
-1. **Open `Shogo.app`.** The launcher appears. Releases are signed and notarized by
-   Apple, so they open straight away.
+1. **Open `Shogo.app`.** The launcher appears. The V1.1 ZIP contains an ad hoc signed build
+   without Apple notarization. macOS may ask you to confirm before opening it.
 2. **Import your game.**
    - **GOG:** click **Import from GOG…** and pick the GOG installer (or just drag it onto
      the window). It takes a few seconds; the launcher reads the game straight out of the
@@ -85,11 +85,32 @@ Importing again later (say, after downloading the game again) keeps your saves a
 settings stay where they are, ready for when you import the game again. To remove those
 too, delete the `Shogo Recomp` folder yourself.
 
-> Get `Shogo.app` from the [Releases](https://github.com/eriken/shogo-mad-recomp/releases)
-> page (open the `.dmg` and drag Shogo to Applications), or build it yourself: see
+> Get `Shogo.app` from the [Releases](https://github.com/Solid07/shogo-mad-recomp/releases)
+> page. Extract the ZIP and drag Shogo to Applications. To build it yourself, see
 > [Building it](#building-it) below.
 
 ## Settings
+
+### Enemy AI
+
+Open **Options > Enemy AI** and use Left or Right to choose a mode. All five values
+update as you cycle through the modes. Only Custom allows editing. Changes apply
+during play and are saved when you quit normally. The menu keeps your Custom values
+when you switch modes. These settings affect NPC attacks on the player.
+
+| Mode | Reaction delay | Aim spread | Damage | Enemy critical hits |
+|---|---|---|---|---|
+| Classic | No added delay | 100% | 100% | On |
+| Balanced (default) | 300–600 ms | 150% | 100% | Off |
+| Custom | 0–1500 ms | 0–300% | 25–200% | On or off |
+
+In **Custom**, set both reaction times to the same value for a fixed delay.
+The delay applies when an enemy first sees you and after you break line of
+sight for more than half a second. Higher spread makes enemies less accurate.
+At 100%, the original difficulty and marksmanship settings determine their aim.
+Select **Reset Custom** and press Enter to restore the Balanced values.
+
+### Display
 
 Graphics options are in the game under **Options > Display**:
 

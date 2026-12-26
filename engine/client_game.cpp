@@ -845,11 +845,13 @@ void submitModels(GameSession &g)
 // texel per xScale / yScale units along the grid, starting at its corner,
 // offset by the pan. That's what the levels' data implies: the same flag
 // sprite on a grid half the size uses half the scale.
-void submitPolyGrid(GameSession &g, const EngineObject *o)
+void submitPolyGrid(GameSession &g, const EngineObject *o, bool menu = false)
 {
     if (o->grid.empty() || o->gridW < 2 || o->gridH < 2 || o->gridColors.size() < 256) return;
     int tw = 1, th = 1;
     int tex = o->gridTexture.empty() ? -1 : g.renderer.texture(o->gridTexture, &tw, &th);
+    // The menu grid has a half-width of 10.6 at depth 10 with a 90-degree lens.
+    const float menuSpan = menu ? 0.53f * g.ctx->screen->width / g.ctx->screen->height : 0;
     DVector u, r, f;
     quatVectors(o->rot, &u, &r, &f);
     const DVector sc = o->scale;
@@ -867,9 +869,22 @@ void submitPolyGrid(GameSession &g, const EngineObject *o)
             v.p = {p.x, p.y, p.z};
             v.u = (lx + 1) * sc.x / xs + o->gridPan[0];
             v.v = (lz + 1) * sc.z / ys + o->gridPan[1];
+            if (menu) {
+                // The artwork was composed for 4:3. Keep the logo above the
+                // menu and extend the dark edges without tiling on wide panels.
+                v.u = tw * std::clamp(0.5f + lx * menuSpan * 0.75f, 0.01f, 0.99f);
+                v.v = th * std::clamp(0.60f + lz * menuSpan, 0.01f, 0.99f);
+            }
             v.r = c.x / 255.0f * o->color[0];
             v.g = c.y / 255.0f * o->color[1];
             v.b = c.z / 255.0f * o->color[2];
+            if (menu && v.v < th * 0.45f) {
+                // Brighten the logo while leaving the text backdrop dark.
+                const float gain = 1.0f + 1.8f * std::clamp((0.45f - v.v / th) * 10.0f, 0.0f, 1.0f);
+                v.r = std::min(1.0f, v.r * gain);
+                v.g = std::min(1.0f, v.g * gain);
+                v.b = std::min(1.0f, v.b * gain);
+            }
         }
     const float alpha = o->color[3];
     for (uint32_t j = 0; j + 1 < H; ++j)
@@ -1110,7 +1125,9 @@ DRESULT renderObjects(HLOCALOBJ hCam, HLOCALOBJ *list, int n)
     for (int i = 0; i < n; ++i) {
         EngineObject *o = O(list[i]);
         if (o && !o->removed && o->type == OT_POLYGRID && (o->flags & FLAG_VISIBLE)) {
-            submitPolyGrid(g, o);
+            const auto *mode = g.vars.find("DisplayMode");
+            const bool menu = mode && mode->number == 4 && !strcasecmp(o->gridTexture.c_str(), "Sprites\\Shogo.spr");
+            submitPolyGrid(g, o, menu);
             o->flags |= FLAG_WASDRAWN;
         }
     }

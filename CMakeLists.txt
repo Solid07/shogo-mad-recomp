@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ShogoNative VERSION 0.3.1 LANGUAGES C CXX)
+project(ShogoNative VERSION 1.1 LANGUAGES C CXX)
 
 # Monolith's Shogo v2.2 game source (shogsrc22.zip). Not part of this repository:
 # its EULA forbids redistribution, so each user supplies their own copy.
@@ -82,7 +82,7 @@ list(REMOVE_ITEM SHOGO_CSHELL_SOURCES ClientShellDLL/NetStart.cpp ClientShellDLL
      ClientShellDLL/WinUtil.cpp ClientShellDLL/KeyFixes.cpp ClientShellDLL/CreditsWin.cpp)
 list(TRANSFORM SHOGO_CSHELL_SOURCES PREPEND "${SHOGO_PREPARED_DIR}/")
 list(APPEND SHOGO_CSHELL_SOURCES src/game/NetStart_native.cpp src/game/WinUtil_native.cpp
-     src/game/KeyFixes_native.cpp src/game/CreditsWin_native.cpp)
+     src/game/KeyFixes_native.cpp src/game/CreditsWin_native.cpp src/game/EnemyMenu.cpp)
 add_library(shogo_cshell MODULE ${SHOGO_CSHELL_SOURCES})
 target_include_directories(shogo_cshell PRIVATE "${SHOGO_PREPARED_DIR}/ClientShellDLL")
 target_link_libraries(shogo_cshell PRIVATE shogo_game_flags shogo_compat)

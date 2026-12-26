@@ -3,6 +3,16 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## 1.1
+
+- Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
+  is the default. It adds a 300–600 ms reaction delay, increases aim spread by 50%,
+  and disables enemy critical hits while preserving base damage.
+- Adjust reaction times, aim spread, damage, and critical hits in Custom. Presets
+  show their values in darker text and keep your Custom settings when you switch.
+- Destroyed ammo crates and other breakable objects stay gone after loading a save.
+- Triple-monitor menus show the full logo and keep the original main menu text size.
+
 ## 0.3.1
 
 - **Uninstall asks in the launcher.** Uninstall no longer opens a separate dialog box. The
