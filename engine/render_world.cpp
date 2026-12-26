@@ -255,7 +255,7 @@ void WorldRenderer::addModel(const WorldBsp &bsp, std::vector<DrawPoly> &out, co
     }
 }
 
-void WorldRenderer::load(const WorldData &world, const ResourceFS &fs)
+void WorldRenderer::load(const WorldData &world, const ResourceFS &fs, bool liveGame)
 {
     // Everything but the backend starts over.
     m_res = RenderResources();
@@ -303,6 +303,21 @@ void WorldRenderer::load(const WorldData &world, const ResourceFS &fs)
         }
     }
 
+    // Destroyed objects are absent even on the first frame of a restored save.
+    // Match the server's first BSP by name. Standalone map viewers have no
+    // object list and still need to show the original map geometry.
+    m_requiresPlacement.assign(world.models.size(), false);
+    if (liveGame) {
+        for (const WorldObject &o : world.objects) {
+            const char *cls = o.className.c_str();
+            if (strcasecmp(cls, "DestructableDoor") && strcasecmp(cls, "DestructableRotatingDoor") &&
+                strcasecmp(cls, "RotatingWorldModel") && strcasecmp(cls, "WorldModelDebris")) continue;
+            const WorldProp *name = o.find("Name");
+            if (!name || name->string.empty()) continue;
+            if (const WorldBsp *b = world.model(name->string))
+                m_requiresPlacement[size_t(b - world.models.data())] = true;
+        }
+    }
     m_models.assign(world.models.size(), {});
     for (size_t i = 0; i < world.models.size(); ++i) {
         const WorldBsp &bsp = world.models[i];
@@ -410,7 +425,7 @@ void WorldRenderer::renderPanel(Surface &dst, const Camera &source, int panel)
     for (size_t i = 1; i < m_models.size(); ++i) {
         const ModelPlacement *p = placed[i];
         if (!p) {
-            m_backend->draw(m_models[i], still);
+            if (!m_requiresPlacement[i]) m_backend->draw(m_models[i], still);
             continue;
         }
         if (!p->visible) continue;

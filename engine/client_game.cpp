@@ -931,7 +931,7 @@ DRESULT renderCamera(HLOCALOBJ h)
     if (!cam || !g.ctx->screen) return LT_ERROR;
     if (!g.server.world) return LT_OK;
     if (g.renderedWorld != g.server.world.get()) {
-        g.renderer.load(*g.server.world, *g.ctx->resources);
+        g.renderer.load(*g.server.world, *g.ctx->resources, getenv("SHOGO_NOPLACEMENTS") == nullptr);
         g.renderedWorld = g.server.world.get();
     }
     Camera c = cameraFor(cam);

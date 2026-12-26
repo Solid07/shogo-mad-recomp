@@ -39,7 +39,7 @@ public:
     // Multiplies the world's baked light (SetGlobalLightScale).
     void setLightScale(float r, float g, float b) { m_lightScale[0] = r; m_lightScale[1] = g; m_lightScale[2] = b; }
     // Where a world model (door, lift, breakable glass...) is now. Models with a
-    // placement are drawn there (or not at all when invisible); the others stay
+    // placement are drawn there (or not at all when invisible); unplaced static models stay
     // where they were built. world = rot * (built - basePos) + pos, rot row-major.
     struct ModelPlacement {
         int model = 0;
@@ -66,7 +66,7 @@ public:
     }
 
     // Builds draw lists from a parsed world; textures come from fs.
-    void load(const WorldData &world, const ResourceFS &fs);
+    void load(const WorldData &world, const ResourceFS &fs, bool liveGame = false);
     void render(Surface &dst, const Camera &cam);
 
     // Without a world: just a place to load textures from (model viewer).
@@ -109,6 +109,7 @@ private:
     std::vector<Light> m_lights;
     std::vector<std::vector<DrawPoly>> m_models;  // world models 1.., by index (sky ones empty)
     std::vector<ModelPlacement> m_placements;
+    std::vector<bool> m_requiresPlacement;
     std::vector<DrawPoly> m_moved;                // this frame's transformed copies
     std::vector<std::vector<DrawVert>> m_spareVerts;  // emptied lists from last frame's polygons
     void recycle(std::vector<DrawPoly> &list);

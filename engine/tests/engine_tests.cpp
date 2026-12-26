@@ -545,6 +545,14 @@ static void testWorldModelPlacement(const shogo::ResourceFS &fs)
         seen = true;
         CHECK(shot(cam, placed(true, 0)) == none);
         CHECK(shot(cam, placed(true, 0.7f)) != none);
+        // A removed object must disappear both during play and on save load.
+        r.load(*world, fs, true);
+        auto restored = shot(cam, {});
+        CHECK(shot(cam, placed(true, 0)) != restored);
+        CHECK(shot(cam, {}) == restored);
+        CHECK(shot(cam, placed(false, 0)) == restored);
+        r.load(*world, fs);
+        CHECK(shot(cam, {}) == none);
         break;
     }
     CHECK(seen);
