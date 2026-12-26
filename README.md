@@ -11,11 +11,11 @@ three displays in one seamless Metal window, dial in the total horizontal field 
 (145°–200°) to match your monitor layout, and enjoy corrected rendering glitches from the
 latest graphical fixes.
 
-![Triple monitor mode: one continuous wide view across three displays](docs/images/triple-1.webp)
+![Triple monitor mode: a station interior spans all three displays in one continuous view](docs/images/triple-1.webp)
 
-![Triple monitor mode with a wider field of view](docs/images/triple-2.webp)
+![Triple monitor mode: a city street with wide peripheral vision on both side monitors](docs/images/triple-2.webp)
 
-![The FOV slider at work: side views angled inward](docs/images/triple-3.webp)
+![Triple monitor mode: an open desert canyon, edge to edge across three displays](docs/images/triple-3.webp)
 
 ![Shogo running natively on a Mac: first-person view down a corridor, with the health, armor and ammunition HUD](docs/images/gameplay.webp)
 
