@@ -17,6 +17,7 @@
 #include "engine/math3d.h"
 #include "engine/messages.h"
 #include "engine/collision.h"
+#include "engine/movement.h"
 #include "engine/model.h"
 #include "engine/effects.h"
 #include "engine/sound.h"
@@ -330,6 +331,72 @@ static void testCollision()
     // A 32 ledge is too high: stopped at its foot.
     end = walk(32, 400, &top);
     CHECK(end.x < 100 && top.y < 45.5f);
+}
+
+static float g_touchForce;
+static int g_touches;
+
+// The force an object is told it was touched with (MID_TOUCHNOTIFY).
+static void testTouchForce()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    ClassDef cls{};
+    cls.m_EngineMessageFn = [](LPBASECLASS, DDWORD msg, void *, DFLOAT force) -> DDWORD {
+        if (msg == MID_TOUCHNOTIFY) {
+            ++g_touches;
+            g_touchForce = std::max(g_touchForce, float(force));
+        }
+        return 0;
+    };
+    int game = 0;  // only has to be there: the class above never looks at it
+    auto make = [&](DVector pos, DVector dims, float mass, DDWORD flags) {
+        EngineObject *o = shogo::objects().create(false);
+        o->type = OT_MODEL;
+        o->pos = pos;
+        o->dims = dims;
+        o->mass = mass;
+        o->flags = flags;
+        o->cls = &cls;
+        o->game = reinterpret_cast<LPBASECLASS>(&game);
+        return o;
+    };
+    // The biggest force `victim` is told while `mover` moves by `by` at `velocity`.
+    auto force = [&](EngineObject *victim, EngineObject *mover, DVector by, DVector velocity) {
+        victim->flags |= FLAG_TOUCH_NOTIFY;
+        mover->flags &= ~FLAG_TOUCH_NOTIFY;
+        mover->velocity = velocity;
+        g_touchForce = 0;
+        g_touches = 0;
+        shogo::moveObject(s, mover, DVector(mover->pos.x + by.x, mover->pos.y + by.y, mover->pos.z + by.z), false);
+        CHECK(g_touches > 0);
+        return g_touchForce;
+    };
+    s.world = std::make_unique<shogo::WorldData>();
+    const DVector mechDims(22, 40, 22), soldierDims(5, 9, 5), at(0, 9, 0), mechAt(0, 40, 30);
+    const DDWORD walker = FLAG_SOLID | FLAG_STAIRSTEP, small = walker | FLAG_CLIENTNONSOLID;
+
+    // A mech walking over a soldier: its mass times its speed, however long the frame.
+    for (float step : {-5.0f, -12.0f, -30.0f}) {
+        EngineObject *soldier = make(at, soldierDims, 2000, small), *mech = make(mechAt, mechDims, 10000, walker);
+        CHECK(std::fabs(force(soldier, mech, DVector(0, 0, step), DVector(0, 0, -380)) - 3800000.0f) < 1.0f);
+        shogo::objects().clear();
+    }
+    // Standing against him, or settling onto the ground beside him: nothing.
+    for (float fall : {0.0f, -16.0f}) {
+        EngineObject *soldier = make(at, soldierDims, 2000, small), *mech = make(DVector(0, 40, 27.5f), mechDims, 10000, walker);
+        CHECK(force(soldier, mech, DVector(0, fall / 60, 0), DVector(0, fall, 0)) == 0.0f);
+        shogo::objects().clear();
+    }
+    // Into something solid on the client too (a tank), or into the player, whose
+    // object carries the flag: nothing.
+    for (bool player : {false, true}) {
+        EngineObject *other = make(at, soldierDims, 2000, player ? small : walker), *mech = make(mechAt, mechDims, 10000, walker);
+        s.client.object = player ? other : nullptr;
+        CHECK(force(other, mech, DVector(0, 0, -12), DVector(0, 0, -380)) == 0.0f);
+        s.client.object = nullptr;
+        shogo::objects().clear();
+    }
 }
 
 static void testModelAnimation()
@@ -1644,6 +1711,7 @@ int main()
     testRotations();
     testMessages();
     testCollision();
+    testTouchForce();
     testModelAnimation();
     testPose();
     testParticles();

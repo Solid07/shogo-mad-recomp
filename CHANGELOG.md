@@ -3,6 +3,11 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Mechs crush what they step on.** Walking or driving a mech over people and small
+  parked cars destroys them again. They used to come through it unharmed.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced

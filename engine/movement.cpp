@@ -174,11 +174,39 @@ void queryBox(const Vec3 &from, const Vec3 &to, const Vec3 &radii, Vec3 *mn, Vec
     *mx = Vec3{std::max(from.x, to.x), std::max(from.y, to.y), std::max(from.z, to.z)} + pad;
 }
 
-void touch(Server &s, EngineObject *a, EngineObject *b)
+// The force of the impact MID_TOUCHNOTIFY tells `victim` about when it and
+// `hitter` meet. The game turns it into damage when what hit an object is over
+// 15% heavier and moving: a mech stepping on a soldier or a parked car.
+//
+// The original engine's formula isn't known; this is the mover's mass times the
+// speed it closed in at, before the hit stopped it. Only along the axis the
+// boxes met on (where they were furthest apart before the move), or a parked
+// vehicle settling onto the ground would crush whoever stands beside it.
+//
+// Only for what the game lets the player walk through (FLAG_CLIENTNONSOLID:
+// people at mech scale, small cars); anything else is told 0, as is a touch
+// with the world. The client stops the player at a solid object and sends the
+// speed it has left, so whether a hit on a tank carried any force would depend
+// on the frame rate. (The game sets the flag on the player's client object
+// too, which here is the server's object.)
+float touchForce(Server &s, const EngineObject *victim, const EngineObject *hitter, const EngineObject *mover,
+                 const Vec3 &from, const Vec3 &velocity)
+{
+    if (!victim || !hitter || victim == s.client.object || !(victim->flags & FLAG_CLIENTNONSOLID)) return 0.0f;
+    if (isWorldModel(victim) || isWorldModel(hitter) || hitter == s.worldObject) return 0.0f;
+    const EngineObject *other = mover == victim ? hitter : victim;
+    const Vec3 d = v3(other->pos) - from, reach = v3(mover->dims) + v3(other->dims);
+    const Vec3 v = velocity - v3(other->velocity);
+    const float gap[3] = {std::fabs(d.x) - reach.x, std::fabs(d.y) - reach.y, std::fabs(d.z) - reach.z};
+    const float closing[3] = {d.x < 0 ? -v.x : v.x, d.y < 0 ? -v.y : v.y, d.z < 0 ? -v.z : v.z};
+    return mover->mass * std::max(0.0f, closing[std::max_element(gap, gap + 3) - gap]);
+}
+
+void touch(Server &s, EngineObject *a, EngineObject *b, float force = 0.0f)
 {
     // a gets told it touched b.
     if (!a || a->clientOnly || a->removed || !(a->flags & FLAG_TOUCH_NOTIFY)) return;
-    s.engineMessage(a, MID_TOUCHNOTIFY, b ? toHObject(b) : nullptr, 0.0f);
+    s.engineMessage(a, MID_TOUCHNOTIFY, b ? toHObject(b) : nullptr, force);
 }
 
 // Boxes this close count as touching. Collision stops a mover a hair short of
@@ -195,7 +223,8 @@ bool boxesOverlap(const EngineObject *a, const EngineObject *b)
 }
 
 // Touches from overlapping (triggers, pickups, projectiles passing through characters).
-void overlapTouches(Server &s, EngineObject *mover)
+// The mover came from `from`, with `velocity` before anything stopped it.
+void overlapTouches(Server &s, EngineObject *mover, const Vec3 &from, const Vec3 &velocity)
 {
     if (mover->clientOnly || mover->removed) return;
     std::vector<EngineObject *> touched;
@@ -207,8 +236,10 @@ void overlapTouches(Server &s, EngineObject *mover)
     }
     for (EngineObject *o : touched) {
         if (mover->removed) break;
-        if ((o->flags & FLAG_TOUCH_NOTIFY) && (mover->flags & (FLAG_SOLID | FLAG_TOUCH_NOTIFY))) touch(s, o, mover);
-        if ((mover->flags & FLAG_TOUCH_NOTIFY) && (o->flags & (FLAG_SOLID | FLAG_TOUCH_NOTIFY))) touch(s, mover, o);
+        if ((o->flags & FLAG_TOUCH_NOTIFY) && (mover->flags & (FLAG_SOLID | FLAG_TOUCH_NOTIFY)))
+            touch(s, o, mover, touchForce(s, o, mover, mover, from, velocity));
+        if ((mover->flags & FLAG_TOUCH_NOTIFY) && (o->flags & (FLAG_SOLID | FLAG_TOUCH_NOTIFY)))
+            touch(s, mover, o, touchForce(s, mover, o, mover, from, velocity));
     }
 }
 
@@ -285,18 +316,19 @@ void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport
 {
     if (!o || o->removed) return;
     Vec3 from = v3(o->pos), to = v3(target);
+    const Vec3 velocity = v3(o->velocity);  // before what we hit stops it
     bool collide = !teleport && (s.world != nullptr) && !isWorldModel(o);
     if (collide && (o->flags & FLAG_GOTHRUWORLD) && !(o->flags & FLAG_SOLID)) collide = false;
     if (!collide) {
         const DVector was = o->pos;
         o->pos = target;
-        if (!isWorldModel(o)) overlapTouches(s, o);
+        if (!isWorldModel(o)) overlapTouches(s, o, from, velocity);
         else if (!teleport && s.world && solidWorldModel(s, o)) pushObjects(s, o, was);
         return;
     }
     Vec3 move = to - from;
     if (dot(move, move) < 1e-8f) {
-        overlapTouches(s, o);
+        overlapTouches(s, o, from, velocity);
         return;
     }
     Vec3 radii = radiiOf(o);
@@ -352,18 +384,18 @@ void moveObject(Server &s, EngineObject *o, const DVector &target, bool teleport
             c.m_Plane.m_Dist = dot(h->normal, h->point);
             c.m_hObject = other ? toHObject(other) : nullptr;
             c.m_hPoly = h->hpoly;
-            touch(s, o, other);
+            touch(s, o, other, touchForce(s, o, other, o, from, velocity));
             if (other && other != s.worldObject) {
                 c.m_Plane.m_Normal = dv(h->normal * -1.0f);
                 c.m_Plane.m_Dist = -c.m_Plane.m_Dist;
                 c.m_hObject = toHObject(o);
                 c.m_hPoly = INVALID_HPOLY;
-                touch(s, other, o);
+                touch(s, other, o, touchForce(s, other, o, o, from, velocity));
             }
         }
         s.lastCollision = CollisionInfo{};  // overlaps have no plane
         s.lastCollision.m_hPoly = INVALID_HPOLY;
-        if (!o->removed) overlapTouches(s, o);
+        if (!o->removed) overlapTouches(s, o, from, velocity);
     }
 }
 
