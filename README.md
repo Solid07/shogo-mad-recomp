@@ -179,8 +179,6 @@ Every key can be changed in the game's **Options** menu.
 ## What's not there yet
 
 - **Multiplayer.** Single-player only for now.
-- **CD music on three levels.** A few levels originally played a track from the game CD;
-  those play without music.
 - Saves from the original Windows game can't be loaded — start a fresh campaign.
 
 Found a bug? Open an issue and say which level you were on and what happened.
