@@ -10,6 +10,7 @@
 #include "engine/api.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -30,6 +31,11 @@ struct Surface {
     // every change to the pixels, so GPU copies know when they're stale.
     uint64_t id = nextSurfaceId();
     uint64_t version = 0;
+    // The same picture drawn kDetail times larger (text), good while version is
+    // detailVersion: for a screen shown larger than it is.
+    static constexpr int kDetail = 4;
+    std::shared_ptr<const Surface> detail;
+    uint64_t detailVersion = 0;
 
     Surface(int w, int h) : width(w), height(h), pixels(size_t(w) * size_t(h), 0) {}
     Surface(const Surface &o) { *this = o; }
@@ -61,6 +67,7 @@ private:
         optimizedKey = key;
         id = nextSurfaceId();
         version = 0;
+        detail = nullptr;
     }
 };
 

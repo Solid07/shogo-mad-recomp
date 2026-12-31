@@ -238,6 +238,7 @@ int main(int argc, char **argv)
         printf("no GPU: skipped\n");
         return 77;
     }
+    screen->setSmooth(false);
     // 0: software, 1: GPU (read back), 2: software + CPU 2D, 3: GPU screen + GPU 2D,
     // 4: the same with the GPU screen at 2.5 times the resolution
     Surface shots[5] = {Surface(640, 480), Surface(640, 480), Surface(640, 480), Surface(640, 480), Surface(640, 480)};
@@ -263,6 +264,26 @@ int main(int argc, char **argv)
             screen->present(dst);  // the new scale applies from the next screen on
         }
     }
+    const float scaled = screen->scale();
+    // Enlarged smoothly, a soft picture is still the same picture: a disc
+    // with its surroundings see-through, straight and stretched.
+    Surface soft(64, 64), smooth[2] = {Surface(640, 480), Surface(640, 480)};
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            soft.row(y)[x] = std::hypot(x - 31.5, y - 31.5) > 30 ? 0xFF0000u : uint32_t(x * 3) << 16 | uint32_t(y * 3) << 8 | 0x60u;
+    const BlitParams key{BlitMode::Transparent, 0xFF0000u, 0};
+    const DRect to{200, 40, 520, 300};
+    screen->setScale(3);
+    screen->present(smooth[1]);
+    screen->setSmooth(true);
+    for (Surface &s : smooth) std::fill(s.pixels.begin(), s.pixels.end(), 0x203040u);
+    blit(smooth[0], soft, nullptr, 20, 30, key);
+    scaleBlit(smooth[0], soft, &to, nullptr, key);
+    screen->fill(smooth[1], nullptr, 0x203040u);
+    screen->blit(smooth[1], soft, nullptr, 20, 30, key);
+    screen->scaleBlit(smooth[1], soft, &to, nullptr, key);
+    screen->toCPU(smooth[1]);
+    if (out) writePNG(smooth[1], (std::string(out) + "_smooth_gpu.png").c_str());
     if (out) {
         const char *names[5] = {"_sw.png", "_gpu.png", "_screen_sw.png", "_screen_gpu.png", "_screen_gpu_x2.5.png"};
         for (int b = 0; b < 5; ++b) writePNG(shots[b], (std::string(out) + names[b]).c_str());
@@ -271,6 +292,9 @@ int main(int argc, char **argv)
     Diff d = compare(shots[0], shots[1]);
     printf("3D: %.2f%% of pixels differ, %.2f%% by more than 8, worst %u\n", d.differ, d.big, d.worst);
     bool ok = d.big <= 0.5;
+    d = compare(smooth[0], smooth[1]);
+    printf("Smooth 2D at 3x: %.2f%% of pixels differ by more than 8\n", d.big);
+    ok &= d.big <= 1 && d.differ > 0;
     // On the GPU screen, 2D pixels must be exactly the CPU's, and the rest
     // exactly what the GPU backend drew through a CPU frame.
     size_t drawn2D = 0, wrong2D = 0, wrong3D = 0, wrongScaled = 0;
@@ -287,7 +311,7 @@ int main(int argc, char **argv)
     printf("GPU screen: %zu of %zu 2D pixels differ from the CPU's, %zu other pixels from the GPU backend's\n", wrong2D,
            drawn2D, wrong3D);
     printf("GPU screen at 2.5x (%s): %zu of %zu 2D pixels differ from the CPU's\n",
-           screen->scale() == 2.5f ? "read back per screen pixel" : "NOT SCALED", wrongScaled, drawn2D);
-    ok = ok && drawn2D > 0 && wrong2D == 0 && wrong3D == 0 && wrongScaled == 0 && screen->scale() == 2.5f;
+           scaled == 2.5f ? "read back per screen pixel" : "NOT SCALED", wrongScaled, drawn2D);
+    ok = ok && drawn2D > 0 && wrong2D == 0 && wrong3D == 0 && wrongScaled == 0 && scaled == 2.5f;
     return ok ? 0 : 1;
 }
