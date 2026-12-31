@@ -3,6 +3,17 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Fast lifts carry you.** They went up through whoever stood on them, as in the
+  Communications Facility.
+- **Ladders are climbable.** Looking only a little upwards, you hung at the bottom or crept
+  up, the slower the higher the frame rate, and slid back from the top.
+- **The bridge cutscene in Maritropa plays once.** It started over for as long as your mech
+  stood where it had begun.
+- **The cat comes to the squeaky toy.** Shots passed through it (and through bodies on the
+  ground), so "Stray Cat" couldn't be finished.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
