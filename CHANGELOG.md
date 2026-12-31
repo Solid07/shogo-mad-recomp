@@ -9,6 +9,8 @@ players. The Release workflow refuses to publish a version that has no section.
   and the Pause key, and you could come back to find yourself dead.
 - **No more blast of sound on leaving a menu.** Its clicks were held back while the game was
   paused, and all played at once.
+- **Music in the fortress.** The level asks for a music folder under a name the game
+  doesn't have, so it was silent.
 
 ## 1.1
 
