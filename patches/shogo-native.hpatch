@@ -806,6 +806,10 @@ file ClientShellDLL/RiotClientShell.cpp 080db04762765708
 + [[828, 0, 4], "Port: turning and looking", [3441, 29, 44], "key bindings menu; fre", [828, 12, 17], "ir keys.\n"]
 + ["\tUnbindHiddenCommands(", [824, 1, 10], [824, 59, null]]
 + ["\tSetUpReloadCommand(", [824, 1, 10], [824, 59, null]]
+@ 1846 1 49024892d29d82e2
++ ["\t// Native port: the p", [1843, 9, 14], " waits", [3595, 33, 43], "w", [1843, 17, 21], " while", [4141, 51, 67], " or a\n"]
++ ["\t// dialog ha", ["ClientShellDLL/RiotClientShell.h", 441, 31, 48], " (they fell on", [6275, 21, 31], "t).\n"]
++ [[4716, 1, 20], [2660, 15, 40], [1846, 1, null]]
 @ 4109 1 9fe31bed670de650
 + [[4109, 0, 17], "(char*)", [4109, 17, null]]
 @ 4115 1 bffd35113bdf767b

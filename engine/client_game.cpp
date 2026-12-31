@@ -1420,6 +1420,9 @@ void GameSession::update(double dt)
         m->magic = 0;
     }
 
+    // Effects and the client's own models are part of the world, and wait with it.
+    if (server.paused) return;
+
     updateEffects((float)dt);
 
     // Client-side model animations (the player's movement object, weapon models).
