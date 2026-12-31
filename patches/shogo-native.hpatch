@@ -86,6 +86,20 @@ file ClientShellDLL/CMoveMgr.cpp a19783aab5fa17b2
 + [[264, 0, 4], [83, 3, 15], [264, 13, 18], ")\n"]
 + [[263, 0, null]]
 + [[264, 0, 30], "MOVING;\n"]
+@ 374 1 ba180fea81af8c9e
++ ["\t// Native port: not while", [1353, 18, 30], "pushes along. Looking up less than some\n"]
++ ["\t// 40 degrees this took off more than the push", ["ClientRes/ClientRes.rc", 1755, 33, 49], "dded, each\n"]
++ ["\t// frame anew, and left the climb one frame's worth of speed: 52 units/s at\n"]
++ ["\t// 30 fps, 26 at 60, 13 at 120. (The ladder's speed limit still holds.)\n"]
++ ["\n"]
++ ["\tconst DDWORD dwPushing = B", [372, 3, 6], [208, 26, 37], [1142, 36, 47], "REVERSE", [1142, 36, 47], [153, 40, 51], " |\n"]
++ ["\t\tB", [372, 3, 6], [238, 26, 42], [1142, 36, 72], [1142, 51, 63], "UCK;\n"]
++ ["\n"]
++ [[374, 0, 28], " &&", ["ObjectDLL/BaseAI.cpp", 2686, 5, 27], "dwPushing))\n"]
+@ 412 1 ae01e9f1f263eb7a
++ ["\t\t// Native port: not from a ladder, held on to: the bent tops of its rails\n"]
++ ["\t\t// c", [410, 9, 12], "t as a slope, and it threw", [1353, 18, 30], "back down from the last rung.\n"]
++ [[412, 0, 36], [725, 58, null]]
 @ 419 0 -
 + [[416, 0, 3], [291, 2, 12], "ownhill;\n"]
 + [[419, 0, 18], "Downhill", [419, 24, 36], "1", [419, 40, null]]

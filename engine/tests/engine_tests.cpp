@@ -18,6 +18,7 @@
 #include "engine/messages.h"
 #include "engine/collision.h"
 #include "engine/model.h"
+#include "engine/movement.h"
 #include "engine/effects.h"
 #include "engine/sound.h"
 #include "engine/smacker.h"
@@ -350,6 +351,115 @@ static void testPause()
     s.paused = false;
     s.update(0.1);
     CHECK(std::fabs(s.time - 0.2) < 1e-9 && std::fabs(o->pos.x - 20) < 0.01f);
+    shogo::objects().clear();
+}
+
+static int g_touches = 0;
+
+// A lift as fast as 10_Comm2's under a player, and under one who stands still.
+static void testLift()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    // A platform 200 across and 8 thick, its top at 0.
+    shogo::WorldBsp slab;
+    slab.name = "lift";
+    const float r = 100, t = -8;
+    slab.points = {{-r, t, -r}, {r, t, -r}, {r, 0, -r}, {-r, 0, -r}, {-r, t, r}, {r, t, r}, {r, 0, r}, {-r, 0, r}};
+    const int faces[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 2, 6, 5}, {3, 7, 6, 2}, {0, 1, 5, 4}};
+    const shogo::Vec3 normals[6] = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    for (int f = 0; f < 6; ++f) {
+        shogo::WorldPlane plane{};
+        plane.normal = normals[f];
+        slab.planes.push_back(plane);
+        shogo::WorldSurface surface{};
+        surface.plane = uint32_t(f);
+        surface.flags = 1;  // solid
+        slab.surfaces.push_back(surface);
+        shogo::WorldPoly poly{};
+        poly.surface = uint32_t(f);
+        for (int i : faces[f]) {
+            shogo::WorldPolyVertex v{};
+            v.point = uint32_t(i);
+            poly.verts.push_back(v);
+        }
+        slab.polys.push_back(poly);
+    }
+    s.world->models.resize(1);
+    s.world->models.push_back(slab);
+    s.collisionModels.resize(2);
+    s.collisionModels[1].build(slab, 1);
+    EngineObject *lift = shogo::objects().create(false);
+    lift->type = OT_WORLDMODEL;
+    lift->bsp = 1;
+    lift->flags = FLAG_SOLID | FLAG_BOXPHYSICS | FLAG_GOTHRUWORLD;
+    EngineObject *player = shogo::objects().create(false);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP | FLAG_GRAVITY;
+    player->dims = DVector(22, 45, 22);
+    player->pos = DVector(0, 45.1f, 0);
+    for (float step : {4.0f, 9.4f, 18.8f, 40.0f}) {  // up to 40 units a frame
+        for (int i = 0; i < 10; ++i)
+            shogo::moveObject(s, lift, DVector(0, lift->pos.y + step, 0), false);
+        CHECK(player->pos.y - 45 > lift->pos.y - 0.01f && player->pos.y - 45 < lift->pos.y + 1);
+    }
+    shogo::objects().clear();
+}
+
+// Staying where it is, an object touches what's there once.
+static void testRestingTouches()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    ClassDef cls{};
+    cls.m_EngineMessageFn = [](LPBASECLASS, DDWORD msg, void *, DFLOAT) -> DDWORD {
+        g_touches += msg == MID_TOUCHNOTIFY;
+        return 0;
+    };
+    int game = 0;
+    EngineObject *trigger = shogo::objects().create(false), *player = shogo::objects().create(false);
+    trigger->cls = &cls;
+    trigger->game = reinterpret_cast<LPBASECLASS>(&game);
+    trigger->flags = FLAG_TOUCH_NOTIFY | FLAG_GOTHRUWORLD;
+    trigger->dims = DVector(16, 64, 256);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP;
+    player->dims = DVector(22, 40, 22);
+    g_touches = 0;
+    auto move = [&](float x) { shogo::moveObject(s, player, DVector(x, 0, 0), false); };
+    for (int i = 0; i < 100; ++i) move(0);
+    CHECK(g_touches == 1);
+    move(5);
+    CHECK(g_touches == 2);
+    for (int i = 0; i < 100; ++i) move(5);
+    CHECK(g_touches == 3);
+    move(100);
+    for (int i = 0; i < 100; ++i) move(100);
+    CHECK(g_touches == 3);
+    shogo::objects().clear();
+}
+
+// A shot finds what isn't solid but asks to be hit (17_Lost_Cat's cat).
+static void testRayHit()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    EngineObject *cat = shogo::objects().create(false);
+    cat->type = OT_MODEL;
+    cat->pos = DVector(100, 0, 0);
+    cat->dims = DVector(20, 25, 10);
+    IntersectQuery q;
+    memset(&q, 0, sizeof q);
+    q.m_To = DVector(500, 0, 0);
+    q.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
+    IntersectInfo info;
+    CHECK(!shogo::intersectSegment(s, &q, &info, false));
+    cat->flags = FLAG_RAYHIT;
+    CHECK(shogo::intersectSegment(s, &q, &info, false) && info.m_hObject == shogo::toHObject(cat));
+    CHECK(shogo::intersectSegment(s, &q, &info, true));
     shogo::objects().clear();
 }
 
@@ -1680,6 +1790,9 @@ int main()
     testCollision();
     testModelAnimation();
     testPause();
+    testLift();
+    testRestingTouches();
+    testRayHit();
     testPose();
     testParticles();
     testDynamicLights();
