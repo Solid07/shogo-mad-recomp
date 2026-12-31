@@ -332,6 +332,27 @@ static void testCollision()
     CHECK(end.x < 100 && top.y < 45.5f);
 }
 
+// SS_PAUSED: the world's time stands still, and goes on where it was.
+static void testPause()
+{
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    s.worldRunning = true;
+    shogo::EngineObject *o = shogo::objects().create(false);
+    o->type = OT_MODEL;
+    o->flags = FLAG_GOTHRUWORLD;
+    o->velocity = DVector(100, 0, 0);
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = true;
+    for (int i = 0; i < 50; ++i) s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = false;
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.2) < 1e-9 && std::fabs(o->pos.x - 20) < 0.01f);
+    shogo::objects().clear();
+}
+
 static void testModelAnimation()
 {
     shogo::ModelInfo info;
@@ -746,10 +767,23 @@ static void testSoundMixer(const shogo::ResourceFS &fs)
     m.clear();
 
     // The menu pauses effects and plays a loop through the music slider.
+    info.m_dwFlags = PLAYSOUND_LOCAL | PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE;
+    const auto effect = m.play(info, nullptr, false);
     m.pause(true);
-    m.play(info, nullptr, false);
     energy(l, r);
     CHECK(l == 0 && r == 0);
+    // Its own sounds play right away: held too, they all went off together
+    // as the menu closed.
+    info.m_dwFlags = PLAYSOUND_LOCAL;
+    m.play(info, nullptr, false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.pause(false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.kill(effect);
+    m.clear();
+    m.pause(true);
     m.setVolume(0);
     auto &score = shogo::music();
     const int savedVolume = score.volume();
@@ -1645,6 +1679,7 @@ int main()
     testMessages();
     testCollision();
     testModelAnimation();
+    testPause();
     testPose();
     testParticles();
     testDynamicLights();

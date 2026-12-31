@@ -3,6 +3,13 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Menus pause the game.** The level went on behind the menu, the mission log, dialogs
+  and the Pause key, and you could come back to find yourself dead.
+- **No more blast of sound on leaving a menu.** Its clicks were held back while the game was
+  paused, and all played at once.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
