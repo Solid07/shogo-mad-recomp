@@ -3,6 +3,11 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Smoother HUD, menus and text.** They're enlarged evenly to the screen's resolution
+  instead of in blocks of uneven size. `+SmoothHUD 0` brings the blocks back.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
