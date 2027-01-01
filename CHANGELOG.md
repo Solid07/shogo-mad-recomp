@@ -7,6 +7,8 @@ players. The Release workflow refuses to publish a version that has no section.
 
 - **Fast lifts carry you.** They went up through whoever stood on them, as in the
   Communications Facility.
+- **Lifts go when you're on them.** Calling one from its button and then stepping on could
+  turn it straight back, and you can stand still and wait for one you got on too early.
 - **Ladders are climbable.** Looking only a little upwards, you hung at the bottom or crept
   up, the slower the higher the frame rate, and slid back from the top.
 - **The bridge cutscene in Maritropa plays once.** It started over for as long as your mech
