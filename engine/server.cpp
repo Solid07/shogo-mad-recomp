@@ -386,8 +386,16 @@ ObjectList *findNamedObjects(char *name)
     // An object removed this frame is still there until the frame ends, as in
     // LithTech: KeyFramers that share keys each find them, although the first
     // to read them removes them (05_lz_minotaur's pool2 raises two pools).
-    for (EngineObject *o : objects().all())
-        if (!o->clientOnly && strcasecmp(o->name.c_str(), name) == 0) addObjectToList(l, toHObject(o));
+    //
+    // The very name first, and without case only if nobody has it. None of the
+    // levels' triggers need the latter, and 36_Kato_Center has a "door1" at its
+    // start whose trigger must leave the last room's "Door1" shut.
+    for (const bool exact : {true, false}) {
+        for (EngineObject *o : objects().all())
+            if (!o->clientOnly && (exact ? o->name == name : strcasecmp(o->name.c_str(), name) == 0))
+                addObjectToList(l, toHObject(o));
+        if (l->m_pFirstLink) break;
+    }
     return l;
 }
 ObjectList *findObjectsTouchingSphere(DVector *pos, float radius)
@@ -803,9 +811,12 @@ DRESULT apiRunWorld() { return S().runWorld(); }
 
 DBOOL upperStrcmp(char *a, char *b) { return (a && b && strcasecmp(a, b) == 0) ? DTRUE : DFALSE; }
 
-DDWORD g_serverFlags = 0;
-DDWORD getServerFlags() { return g_serverFlags; }
-DDWORD setServerFlags(DDWORD f) { g_serverFlags = f; return f; }
+DDWORD getServerFlags() { return S().paused ? SS_PAUSED : 0; }
+DDWORD setServerFlags(DDWORD f)
+{
+    S().paused = (f & SS_PAUSED) != 0;
+    return getServerFlags();  // (some flags may not be accepted)
+}
 DRESULT cacheFile(DDWORD, char *) { return LT_OK; }
 DRESULT okNoArgs() { return LT_OK; }
 
@@ -1047,20 +1058,22 @@ EngineObject *Server::createObject(ClassDef *cls, ObjectCreateStruct *ocs, float
     o->deactivationTime = ocs->m_fDeactivationTime;
     o->nextUpdate = updateTime(time, ocs->m_NextUpdate);
     if (o->type == OT_WORLDMODEL || o->type == OT_CONTAINER) {
-        if (world)
-            for (size_t i = 0; i < world->models.size(); ++i)
-                if (!o->filename.empty() && strcasecmp(world->models[i].name.c_str(), o->filename.c_str()) == 0) {
-                    o->bsp = int(i);
-                    const WorldBsp &b = world->models[i];
-                    o->dims = DVector((b.boxMax.x - b.boxMin.x) / 2, (b.boxMax.y - b.boxMin.y) / 2,
-                                      (b.boxMax.z - b.boxMin.z) / 2);
-                    // A world model from the world file sits at its geometry's centre (the
-                    // file's translation), not at the editor handle its Pos property names.
-                    // The game relies on it: a self-triggering door spawns its trigger box
-                    // at the door's position.
-                    if (props) o->pos = DVector(b.translation.x, b.translation.y, b.translation.z);
-                    break;
-                }
+        const WorldBsp *b = world && !o->filename.empty() ? world->model(o->filename) : nullptr;
+        if (b && props) {
+            // Several may have the name: this one's is the nearest to it.
+            const WorldBsp *own = world->modelOf(*props);
+            if (own && strcasecmp(own->name.c_str(), b->name.c_str()) == 0) b = own;
+        }
+        if (b) {
+            o->bsp = int(b - world->models.data());
+            o->dims = DVector((b->boxMax.x - b->boxMin.x) / 2, (b->boxMax.y - b->boxMin.y) / 2,
+                              (b->boxMax.z - b->boxMin.z) / 2);
+            // A world model from the world file sits at its geometry's centre (the
+            // file's translation), not at the editor handle its Pos property names.
+            // The game relies on it: a self-triggering door spawns its trigger box
+            // at the door's position.
+            if (props) o->pos = DVector(b->translation.x, b->translation.y, b->translation.z);
+        }
         o->basePos = o->pos;
         o->baseRot = o->rot;
     }
@@ -1230,8 +1243,12 @@ void Server::enterClient()
 
 void Server::update(double dt)
 {
+    // Paused (SS_PAUSED: the game's menus, dialogs and mission log), the
+    // world's time stands still and nothing in it moves. The client's messages
+    // still arrive: they save, load, and end the pause.
+    const bool wasPaused = paused;
     frameTime = dt;
-    time += dt;
+    if (!wasPaused) time += dt;
 
     while (!fromClient.empty()) {
         PendingMessage pm = std::move(fromClient.front());
@@ -1241,6 +1258,11 @@ void Server::update(double dt)
         pm.msg->magic = 0;
     }
     if (!worldRunning) return;
+    if (paused || wasPaused) {
+        flushRemovals();
+        updateAttachments();
+        return;
+    }
 
     if (shell && shell->Update) shell->Update(shell, (DFLOAT)dt);
 

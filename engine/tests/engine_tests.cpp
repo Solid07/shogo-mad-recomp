@@ -18,6 +18,7 @@
 #include "engine/messages.h"
 #include "engine/collision.h"
 #include "engine/model.h"
+#include "engine/movement.h"
 #include "engine/effects.h"
 #include "engine/sound.h"
 #include "engine/smacker.h"
@@ -40,6 +41,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -110,6 +112,16 @@ static void testWorlds(const shogo::ResourceFS &fs)
             continue;
         }
         CHECK(!w->objects.empty() && !w->models.empty());
+        // Where models share a name, each has an object of its own.
+        std::map<const shogo::WorldBsp *, bool> shared;
+        for (const auto &m : w->models)
+            if (!m.name.empty() && w->model(m.name) != &m) shared[&m] = shared[w->model(m.name)] = false;
+        for (const auto &o : w->objects)
+            if (auto it = shared.find(w->modelOf(o)); it != shared.end()) it->second = true;
+        for (const auto &[m, owned] : shared) {
+            if (!owned) fprintf(stderr, "  %s: a model %s without an object\n", name.c_str(), m->name.c_str());
+            CHECK(owned);
+        }
         // The BSP: a player start is in open space, far away is not.
         for (const auto &o : w->objects) {
             if (o.className != "GameStartPoint") continue;
@@ -330,6 +342,261 @@ static void testCollision()
     // A 32 ledge is too high: stopped at its foot.
     end = walk(32, 400, &top);
     CHECK(end.x < 100 && top.y < 45.5f);
+}
+
+// SS_PAUSED: the world's time stands still, and goes on where it was.
+static void testPause()
+{
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    s.worldRunning = true;
+    shogo::EngineObject *o = shogo::objects().create(false);
+    o->type = OT_MODEL;
+    o->flags = FLAG_GOTHRUWORLD;
+    o->velocity = DVector(100, 0, 0);
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = true;
+    for (int i = 0; i < 50; ++i) s.update(0.1);
+    CHECK(std::fabs(s.time - 0.1) < 1e-9 && std::fabs(o->pos.x - 10) < 0.01f);
+    s.paused = false;
+    s.update(0.1);
+    CHECK(std::fabs(s.time - 0.2) < 1e-9 && std::fabs(o->pos.x - 20) < 0.01f);
+    shogo::objects().clear();
+}
+
+static int g_touches = 0;
+
+static float g_touchForce;
+
+// The force an object is told it was touched with (MID_TOUCHNOTIFY).
+static void testTouchForce()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    ClassDef cls{};
+    cls.m_EngineMessageFn = [](LPBASECLASS, DDWORD msg, void *, DFLOAT force) -> DDWORD {
+        if (msg == MID_TOUCHNOTIFY) {
+            ++g_touches;
+            g_touchForce = std::max(g_touchForce, float(force));
+        }
+        return 0;
+    };
+    int game = 0;  // only has to be there: the class above never looks at it
+    auto make = [&](DVector pos, DVector dims, float mass, DDWORD flags) {
+        EngineObject *o = shogo::objects().create(false);
+        o->type = OT_MODEL;
+        o->pos = pos;
+        o->dims = dims;
+        o->mass = mass;
+        o->flags = flags;
+        o->cls = &cls;
+        o->game = reinterpret_cast<LPBASECLASS>(&game);
+        return o;
+    };
+    // The biggest force `victim` is told while `mover` moves by `by` at `velocity`.
+    auto force = [&](EngineObject *victim, EngineObject *mover, DVector by, DVector velocity) {
+        victim->flags |= FLAG_TOUCH_NOTIFY;
+        mover->flags &= ~FLAG_TOUCH_NOTIFY;
+        mover->velocity = velocity;
+        g_touchForce = 0;
+        g_touches = 0;
+        shogo::moveObject(s, mover, DVector(mover->pos.x + by.x, mover->pos.y + by.y, mover->pos.z + by.z), false);
+        CHECK(g_touches > 0);
+        return g_touchForce;
+    };
+    s.world = std::make_unique<shogo::WorldData>();
+    const DVector mechDims(22, 40, 22), soldierDims(5, 9, 5), at(0, 9, 0), mechAt(0, 40, 30);
+    const DDWORD walker = FLAG_SOLID | FLAG_STAIRSTEP, small = walker | FLAG_CLIENTNONSOLID;
+
+    // A mech walking over a soldier: its mass times its speed, however long the frame.
+    for (float step : {-5.0f, -12.0f, -30.0f}) {
+        EngineObject *soldier = make(at, soldierDims, 2000, small), *mech = make(mechAt, mechDims, 10000, walker);
+        CHECK(std::fabs(force(soldier, mech, DVector(0, 0, step), DVector(0, 0, -380)) - 3800000.0f) < 1.0f);
+        shogo::objects().clear();
+    }
+    // Standing against him, or settling onto the ground beside him: nothing.
+    for (float fall : {0.0f, -16.0f}) {
+        EngineObject *soldier = make(at, soldierDims, 2000, small), *mech = make(DVector(0, 40, 27.5f), mechDims, 10000, walker);
+        CHECK(force(soldier, mech, DVector(0, fall / 60, 0), DVector(0, fall, 0)) == 0.0f);
+        shogo::objects().clear();
+    }
+    // Into something solid on the client too (a tank), or into the player, whose
+    // object carries the flag: nothing.
+    for (bool player : {false, true}) {
+        EngineObject *other = make(at, soldierDims, 2000, player ? small : walker), *mech = make(mechAt, mechDims, 10000, walker);
+        s.client.object = player ? other : nullptr;
+        CHECK(force(other, mech, DVector(0, 0, -12), DVector(0, 0, -380)) == 0.0f);
+        s.client.object = nullptr;
+        shogo::objects().clear();
+    }
+}
+
+// A lift as fast as 10_Comm2's under a player, and under one who stands still.
+static void testLift()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    // A platform 200 across and 8 thick, its top at 0.
+    shogo::WorldBsp slab;
+    slab.name = "lift";
+    const float r = 100, t = -8;
+    slab.points = {{-r, t, -r}, {r, t, -r}, {r, 0, -r}, {-r, 0, -r}, {-r, t, r}, {r, t, r}, {r, 0, r}, {-r, 0, r}};
+    const int faces[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 2, 6, 5}, {3, 7, 6, 2}, {0, 1, 5, 4}};
+    const shogo::Vec3 normals[6] = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    for (int f = 0; f < 6; ++f) {
+        shogo::WorldPlane plane{};
+        plane.normal = normals[f];
+        slab.planes.push_back(plane);
+        shogo::WorldSurface surface{};
+        surface.plane = uint32_t(f);
+        surface.flags = 1;  // solid
+        slab.surfaces.push_back(surface);
+        shogo::WorldPoly poly{};
+        poly.surface = uint32_t(f);
+        for (int i : faces[f]) {
+            shogo::WorldPolyVertex v{};
+            v.point = uint32_t(i);
+            poly.verts.push_back(v);
+        }
+        slab.polys.push_back(poly);
+    }
+    s.world->models.resize(1);
+    s.world->models.push_back(slab);
+    s.collisionModels.resize(2);
+    s.collisionModels[1].build(slab, 1);
+    EngineObject *lift = shogo::objects().create(false);
+    lift->type = OT_WORLDMODEL;
+    lift->bsp = 1;
+    lift->flags = FLAG_SOLID | FLAG_BOXPHYSICS | FLAG_GOTHRUWORLD;
+    EngineObject *player = shogo::objects().create(false);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP | FLAG_GRAVITY;
+    player->dims = DVector(22, 45, 22);
+    player->pos = DVector(0, 45.1f, 0);
+    for (float step : {4.0f, 9.4f, 18.8f, 40.0f}) {  // up to 40 units a frame
+        for (int i = 0; i < 10; ++i)
+            shogo::moveObject(s, lift, DVector(0, lift->pos.y + step, 0), false);
+        CHECK(player->pos.y - 45 > lift->pos.y - 0.01f && player->pos.y - 45 < lift->pos.y + 1);
+    }
+    shogo::objects().clear();
+}
+
+// Staying where it is, an object touches what's there once.
+static void testRestingTouches()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    ClassDef cls{};
+    cls.m_EngineMessageFn = [](LPBASECLASS, DDWORD msg, void *, DFLOAT) -> DDWORD {
+        g_touches += msg == MID_TOUCHNOTIFY;
+        return 0;
+    };
+    int game = 0;
+    EngineObject *trigger = shogo::objects().create(false), *player = shogo::objects().create(false);
+    trigger->cls = &cls;
+    trigger->game = reinterpret_cast<LPBASECLASS>(&game);
+    trigger->flags = FLAG_TOUCH_NOTIFY | FLAG_GOTHRUWORLD;
+    trigger->dims = DVector(16, 64, 256);
+    player->type = OT_MODEL;
+    player->flags = FLAG_SOLID | FLAG_STAIRSTEP;
+    player->dims = DVector(22, 40, 22);
+    g_touches = 0;
+    auto move = [&](float x) { shogo::moveObject(s, player, DVector(x, 0, 0), false); };
+    for (int i = 0; i < 100; ++i) move(0);
+    CHECK(g_touches == 1);
+    move(5);
+    CHECK(g_touches == 2);
+    for (int i = 0; i < 100; ++i) move(5);
+    CHECK(g_touches == 3);
+    move(100);
+    for (int i = 0; i < 100; ++i) move(100);
+    CHECK(g_touches == 3);
+    shogo::objects().clear();
+}
+
+// A volume the game turned off (flags cleared) isn't there, so what shares its
+// space is found instead (32_Museum's water, with the fan's current off).
+static void testVolumesOff()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    shogo::WorldBsp box;
+    box.points = {{-50, -50, -50}, {50, 50, 50}};
+    s.world->models = {shogo::WorldBsp{}, box, box};
+    EngineObject *volumes[2];
+    for (int i = 0; i < 2; ++i) {
+        volumes[i] = shogo::objects().create(false);
+        volumes[i]->type = OT_CONTAINER;
+        volumes[i]->flags = FLAG_TOUCH_NOTIFY | FLAG_GOTHRUWORLD;
+        volumes[i]->bsp = i + 1;
+    }
+    EngineObject *found[2];
+    CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 2) == 2);
+    for (EngineObject *off : volumes) {
+        const DDWORD flags = off->flags;
+        for (unsigned left : {0u, unsigned(FLAG_RAYHIT)}) {  // as turned off, and after loading a save
+            off->flags = left;
+            CHECK(shogo::pointContainers(s, DVector(0, 0, 0), found, 1) == 1 && found[0] != off);
+        }
+        off->flags = flags;
+    }
+    CHECK(shogo::pointContainers(s, DVector(0, 200, 0), found, 2) == 0);
+    shogo::objects().clear();
+}
+
+// Objects whose models share a name each get their own, the nearest
+// (36_Kato_Center's door1 and Door1).
+static void testModelsSharingName()
+{
+    shogo::WorldData w;
+    shogo::WorldBsp door;
+    door.name = "door1";
+    door.translation = {0, -160, -288};
+    w.models = {shogo::WorldBsp{}, door, door};
+    w.models[2].name = "Door1";
+    w.models[2].translation = {2528, -992, 1856};
+    auto object = [](const char *name, float x, float y, float z) {
+        shogo::WorldObject o;
+        shogo::WorldProp n, p;
+        n.name = "Name";
+        n.type = shogo::WorldProp::String;
+        n.string = name;
+        p.name = "Pos";
+        p.type = shogo::WorldProp::Vector;
+        p.vec[0] = x, p.vec[1] = y, p.vec[2] = z;
+        o.props = {n, p};
+        return o;
+    };
+    CHECK(w.modelOf(object("door1", 0, -160, -288)) == &w.models[1]);
+    CHECK(w.modelOf(object("Door1", 2528, -1024, 1856)) == &w.models[2]);
+    CHECK(w.modelOf(object("door1", 2528, -1024, 1856)) == &w.models[2]);
+    CHECK(w.modelOf(object("door2", 0, 0, 0)) == nullptr);
+}
+
+// A shot finds what isn't solid but asks to be hit (17_Lost_Cat's cat).
+static void testRayHit()
+{
+    using shogo::EngineObject;
+    shogo::Server s;
+    s.world = std::make_unique<shogo::WorldData>();
+    EngineObject *cat = shogo::objects().create(false);
+    cat->type = OT_MODEL;
+    cat->pos = DVector(100, 0, 0);
+    cat->dims = DVector(20, 25, 10);
+    IntersectQuery q;
+    memset(&q, 0, sizeof q);
+    q.m_To = DVector(500, 0, 0);
+    q.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
+    IntersectInfo info;
+    CHECK(!shogo::intersectSegment(s, &q, &info, false));
+    cat->flags = FLAG_RAYHIT;
+    CHECK(shogo::intersectSegment(s, &q, &info, false) && info.m_hObject == shogo::toHObject(cat));
+    CHECK(shogo::intersectSegment(s, &q, &info, true));
+    shogo::objects().clear();
 }
 
 static void testModelAnimation()
@@ -746,10 +1013,23 @@ static void testSoundMixer(const shogo::ResourceFS &fs)
     m.clear();
 
     // The menu pauses effects and plays a loop through the music slider.
+    info.m_dwFlags = PLAYSOUND_LOCAL | PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE;
+    const auto effect = m.play(info, nullptr, false);
     m.pause(true);
-    m.play(info, nullptr, false);
     energy(l, r);
     CHECK(l == 0 && r == 0);
+    // Its own sounds play right away: held too, they all went off together
+    // as the menu closed.
+    info.m_dwFlags = PLAYSOUND_LOCAL;
+    m.play(info, nullptr, false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.pause(false);
+    energy(l, r);
+    CHECK(l > 0 && r > 0);
+    m.kill(effect);
+    m.clear();
+    m.pause(true);
     m.setVolume(0);
     auto &score = shogo::music();
     const int savedVolume = score.volume();
@@ -1645,6 +1925,13 @@ int main()
     testMessages();
     testCollision();
     testModelAnimation();
+    testPause();
+    testTouchForce();
+    testLift();
+    testRestingTouches();
+    testVolumesOff();
+    testModelsSharingName();
+    testRayHit();
     testPose();
     testParticles();
     testDynamicLights();

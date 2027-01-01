@@ -58,6 +58,7 @@ public:
     std::string worldName;
     bool worldRunning = false;
     double time = 0, frameTime = 0;
+    bool paused = false;  // SS_PAUSED: the world stands still, messages still arrive
     ServerClient client;
     DVector globalForce{0, -2000, 0};
     std::vector<uint8_t> gameInfo;  // StartGameRequest::m_pGameInfo (GetGameInfo)

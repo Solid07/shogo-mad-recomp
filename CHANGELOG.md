@@ -3,6 +3,35 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **Menus pause the game.** The level went on behind the menu, the mission log, dialogs
+  and the Pause key, and you could come back to find yourself dead.
+- **No more blast of sound on leaving a menu.** Its clicks were held back while the game was
+  paused, and all played at once.
+- **Music in the fortress.** The level asks for a music folder under a name the game
+  doesn't have, so it was silent.
+- **Fast lifts carry you.** They went up through whoever stood on them, as in the
+  Communications Facility.
+- **Lifts go when you're on them.** Calling one from its button and then stepping on could
+  turn it straight back, and you can stand still and wait for one you got on too early.
+- **Ladders are climbable.** Looking only a little upwards, you hung at the bottom or crept
+  up, the slower the higher the frame rate, and slid back from the top.
+- **The bridge cutscene in Maritropa plays once.** It started over for as long as your mech
+  stood where it had begun.
+- **The cat comes to the squeaky toy.** Shots passed through it (and through bodies on the
+  ground), so "Stray Cat" couldn't be finished.
+- **The museum's tunnel stays flooded.** In the History of Warfare museum, switching off the
+  big fan took the water with it, and there was no swimming up to the level above.
+- **Ryo waits for his door.** In the last room, his mech ran straight through its closed
+  door and was on top of you when the cutscene ended. Saves made in that level keep the old
+  door.
+- **Doors, glass, signs and crates that did nothing.** A dozen levels have two with the same
+  name, and the second was only scenery: it never opened or broke, and you could walk
+  through it.
+- **Mechs crush what they step on.** Walking or driving a mech over people and small
+  parked cars destroys them again. They used to come through it unharmed.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
