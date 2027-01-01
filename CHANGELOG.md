@@ -3,6 +3,11 @@
 Each release's section here becomes its release notes on GitHub, so write it for
 players. The Release workflow refuses to publish a version that has no section.
 
+## Unreleased
+
+- **The museum's tunnel stays flooded.** In the History of Warfare museum, switching off the
+  big fan took the water with it, and there was no swimming up to the level above.
+
 ## 1.1
 
 - Choose **Classic**, **Balanced**, or **Custom** in **Options > Enemy AI**. Balanced
