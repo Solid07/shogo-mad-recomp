@@ -23,6 +23,12 @@ players. The Release workflow refuses to publish a version that has no section.
   ground), so "Stray Cat" couldn't be finished.
 - **The museum's tunnel stays flooded.** In the History of Warfare museum, switching off the
   big fan took the water with it, and there was no swimming up to the level above.
+- **Ryo waits for his door.** In the last room, his mech ran straight through its closed
+  door and was on top of you when the cutscene ended. Saves made in that level keep the old
+  door.
+- **Doors, glass, signs and crates that did nothing.** A dozen levels have two with the same
+  name, and the second was only scenery: it never opened or broke, and you could walk
+  through it.
 
 ## 1.1
 
