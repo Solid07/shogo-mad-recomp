@@ -21,6 +21,8 @@ players. The Release workflow refuses to publish a version that has no section.
   stood where it had begun.
 - **The cat comes to the squeaky toy.** Shots passed through it (and through bodies on the
   ground), so "Stray Cat" couldn't be finished.
+- **The museum's tunnel stays flooded.** In the History of Warfare museum, switching off the
+  big fan took the water with it, and there was no swimming up to the level above.
 
 ## 1.1
 
