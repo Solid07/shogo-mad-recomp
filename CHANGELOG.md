@@ -29,6 +29,8 @@ players. The Release workflow refuses to publish a version that has no section.
 - **Doors, glass, signs and crates that did nothing.** A dozen levels have two with the same
   name, and the second was only scenery: it never opened or broke, and you could walk
   through it.
+- **Mechs crush what they step on.** Walking or driving a mech over people and small
+  parked cars destroys them again. They used to come through it unharmed.
 
 ## 1.1
 
